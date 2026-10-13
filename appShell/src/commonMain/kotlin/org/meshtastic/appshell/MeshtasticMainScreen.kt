@@ -49,6 +49,7 @@ import org.meshtastic.feature.wifiprovision.navigation.wifiProvisionGraph
  * prompt above them. A host passes what is its own: the tabs it can show and where its window insets go.
  *
  * @param unknownDestination the entry for a key nothing registers; null keeps Navigation 3's default, which throws.
+ * @param platformEntries destinations only this host builds, added after the shared ones.
  */
 @Suppress("ViewModelForwarding", "LongParameterList")
 @Composable
@@ -61,6 +62,7 @@ fun MeshtasticMainScreen(
     visibleDestinations: List<TopLevelDestination> = TopLevelDestination.entries,
     analytics: PlatformAnalytics? = null,
     unknownDestination: ((key: NavKey, backStack: NavBackStack<NavKey>) -> NavEntry<NavKey>)? = null,
+    platformEntries: EntryProviderScope<NavKey>.(backStack: NavBackStack<NavKey>) -> Unit = {},
 ) {
     val backStack = multiBackstack.activeBackStack
     val settingsRadioConfigViewModelProvider = rememberSettingsRadioConfigViewModelProvider(backStack)
@@ -76,6 +78,7 @@ fun MeshtasticMainScreen(
         ) {
             val entries: EntryProviderScope<NavKey>.() -> Unit = {
                 sharedNavGraph(backStack, uiViewModel, multiBackstack, settingsRadioConfigViewModelProvider)
+                platformEntries(backStack)
             }
             val provider =
                 if (unknownDestination == null) {

@@ -149,11 +149,13 @@ private val ALL_MODULES_FULL =
         ":feature:widget",
         ":feature:xr",
         ":appShell",
+        ":feature:survey",
         ":desktopApp",
     )
 
 /** Android-only modules that don't apply the KMP plugin. */
-private val ANDROID_ONLY_MODULES = setOf(":androidApp", ":core:barcode", ":core:nfc", ":feature:widget", ":feature:xr")
+private val ANDROID_ONLY_MODULES =
+    setOf(":androidApp", ":core:barcode", ":core:nfc", ":feature:widget", ":feature:xr", ":feature:survey")
 
 /**
  * Modules excluded from Dokka aggregation.

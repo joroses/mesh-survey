@@ -39,6 +39,7 @@ import org.meshtastic.core.resources.app_too_old
 import org.meshtastic.core.resources.must_update
 import org.meshtastic.core.ui.navigation.startDestination
 import org.meshtastic.core.ui.viewmodel.UIViewModel
+import org.meshtastic.feature.survey.navigation.surveyGraph
 
 @Composable
 fun MainScreen() {
@@ -54,6 +55,7 @@ fun MainScreen() {
         multiBackstack = multiBackstack,
         displayModifier = Modifier.recalculateWindowInsets().safeDrawingPadding(),
         analytics = koinInject<PlatformAnalytics>(),
+        platformEntries = { backStack -> surveyGraph(backStack) },
     )
 }
 

@@ -2101,6 +2101,7 @@ shutdown_warning
 ### SIGNAL ###
 signal
 signal_quality
+signal_survey
 signal_survey_delete_confirm
 signal_survey_description
 signal_survey_export

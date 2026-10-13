@@ -190,6 +190,7 @@ include(
     ":core:barcode",
     ":feature:widget",
     ":feature:xr",
+    ":feature:survey",
     ":screenshot-tests",
     ":docs-screenshots",
     ":schema-strings",
