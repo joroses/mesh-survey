@@ -57,7 +57,6 @@ import org.meshtastic.core.resources.connecting
 import org.meshtastic.core.resources.device_sleeping
 import org.meshtastic.core.resources.disconnected
 import org.meshtastic.core.resources.getString
-import org.meshtastic.core.resources.meshtastic_app_name
 import org.meshtastic.core.resources.refresh
 import org.meshtastic.core.resources.unknown_error
 
@@ -135,7 +134,7 @@ class LocalStatsWidget :
                             // Refresh needs the width of two-plus cells beside the title; the whole widget opens the
                             // app.
                             WidgetHeader(
-                                title = stringResource(Res.string.meshtastic_app_name),
+                                title = context.applicationInfo.loadLabel(context.packageManager).toString(),
                                 compact = compact,
                                 action = if (refresh) ({ RefreshButton() }) else null,
                             )

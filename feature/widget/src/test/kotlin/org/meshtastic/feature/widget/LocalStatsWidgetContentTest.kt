@@ -37,7 +37,6 @@ import org.meshtastic.core.resources.battery
 import org.meshtastic.core.resources.disconnected
 import org.meshtastic.core.resources.free_memory
 import org.meshtastic.core.resources.getString
-import org.meshtastic.core.resources.meshtastic_app_name
 import org.meshtastic.core.resources.refresh
 import org.meshtastic.core.resources.updated
 import org.meshtastic.core.resources.uptime
@@ -71,7 +70,7 @@ class LocalStatsWidgetContentTest {
 
     // Resolved here, at construction, rather than inside the test bodies: getString() wraps runBlocking, and
     // runGlanceAppWidgetUnitTest runs its block inside runTest, where a nested runBlocking risks deadlocking.
-    private val appName: String = getString(Res.string.meshtastic_app_name)
+    private val appName: String = context.applicationInfo.loadLabel(context.packageManager).toString()
     private val disconnectedLabel: String = getString(Res.string.disconnected)
     private val refreshLabel: String = getString(Res.string.refresh)
     private val sentLabel: String = getString(Res.string.widget_packets_sent)
