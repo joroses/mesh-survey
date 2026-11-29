@@ -395,8 +395,11 @@ interface SurveyDao {
     @Query("SELECT * FROM survey_quiet WHERE session_id = :sessionId ORDER BY x, y")
     suspend fun quietSquares(sessionId: String): List<SurveyQuiet>
 
-    @Query("UPDATE survey_session SET quiet_uploaded = 1 WHERE id = :sessionId")
+    @Query("UPDATE survey_session SET quiet_uploaded = 1, last_upload_error = NULL WHERE id = :sessionId")
     suspend fun quietUploaded(sessionId: String)
+
+    @Query("UPDATE survey_session SET last_upload_error = NULL WHERE id = :sessionId")
+    suspend fun clearUploadError(sessionId: String)
 
     @Query("DELETE FROM survey_quiet WHERE session_id = :sessionId")
     suspend fun deleteQuiet(sessionId: String)

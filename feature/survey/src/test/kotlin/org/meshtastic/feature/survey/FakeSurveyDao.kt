@@ -86,7 +86,11 @@ internal class FakeSurveyDao : SurveyDao {
     override suspend fun quietSquares(sessionId: String) =
         quiet.filter { it.sessionId == sessionId }.sortedWith(compareBy({ it.x }, { it.y }))
 
-    override suspend fun quietUploaded(sessionId: String) = updateSession(sessionId) { it.copy(quietUploaded = true) }
+    override suspend fun quietUploaded(sessionId: String) =
+        updateSession(sessionId) { it.copy(quietUploaded = true, lastUploadError = null) }
+
+    override suspend fun clearUploadError(sessionId: String) =
+        updateSession(sessionId) { it.copy(lastUploadError = null) }
 
     override suspend fun deleteQuiet(sessionId: String) {
         quiet.removeAll { it.sessionId == sessionId }

@@ -83,6 +83,9 @@ class SurveyUploader(
 ) {
     private val runs = Mutex()
 
+    // Set by the run's first reply that ignores quiet squares, so the other sessions don't each post theirs.
+    private var serverIgnoresQuiet = false
+
     // Starting a session and flipping the automatic switch take turns, so a switch flipped as a session starts
     // either reaches that session's flag or is read by the start.
     private val consent = Mutex()
@@ -170,6 +173,7 @@ class SurveyUploader(
     private suspend fun send(target: SurveyUploadSettings): Boolean {
         // A database error ends the run like a network error; the next run tries again.
         val sessions = safeCatching { dao.sessionsToUpload() }.getOrNull() ?: return false
+        serverIgnoresQuiet = false
         return if (isUploadUrl(target.url)) {
             // all() stops at the first failure.
             sessions.all { safeCatching { uploadSession(it.session, target) }.getOrDefault(false) }
@@ -273,7 +277,8 @@ class SurveyUploader(
     @Suppress("ReturnCount")
     private suspend fun sendQuiet(session: SurveySession, target: SurveyUploadSettings): Boolean {
         val endedAt = session.endedAt
-        if (session.quietUploaded || session.status == SurveyStatus.RECORDING || endedAt == null) return true
+        val skip = serverIgnoresQuiet || session.quietUploaded || session.status == SurveyStatus.RECORDING
+        if (skip || endedAt == null) return true
         val squares = dao.quietSquares(session.id)
         for (chunk in squares.chunked(BATCH_SIZE)) {
             if (!dao.uploadAllowed(session.id)) return true
@@ -287,7 +292,11 @@ class SurveyUploader(
                     dao.uploadFailed(session.id, errorText(error))
                     return false
                 }
-            if (response.quietSaved == null) return true
+            if (response.quietSaved == null) {
+                serverIgnoresQuiet = true
+                dao.clearUploadError(session.id)
+                return true
+            }
         }
         if (squares.isNotEmpty()) dao.quietUploaded(session.id)
         return true

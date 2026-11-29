@@ -867,10 +867,15 @@ class SurveyUploaderTest {
         val uploader = uploader()
         uploader.upload()
         end("a", 16_526 to 12_173, 16_527 to 12_173)
+        fail = true
+        uploader.upload()
+        assertEquals("HTTP 503", dao.sessions.single().lastUploadError)
+        fail = false
 
         uploader.upload()
         uploader.upload()
 
+        assertNull(dao.sessions.single().lastUploadError)
         assertEquals(2, received.size)
         assertTrue(received.last().getValue("measurements").jsonArray.isEmpty())
         val quiet = received.last().getValue("quiet").jsonObject
@@ -899,12 +904,19 @@ class SurveyUploaderTest {
         quietReply = ""
         record("a", 0)
         end("a", 1 to 1)
+        record("b", 0)
+        end("b", 1 to 1)
         val uploader = uploader()
+        online = false
+        uploader.upload()
+        online = true
 
         assertTrue(uploader.upload())
-        assertFalse(dao.sessions.single().quietUploaded)
+        assertEquals(1, received.size)
+        assertFalse(dao.sessions.any { it.quietUploaded })
+        assertNull(dao.sessions.first { it.id == "a" }.lastUploadError)
         quietReply = """, "quiet_saved": 1"""
         uploader.upload()
-        assertTrue(dao.sessions.single().quietUploaded)
+        assertTrue(dao.sessions.all { it.quietUploaded })
     }
 }
