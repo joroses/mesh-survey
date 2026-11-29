@@ -24,6 +24,7 @@ internal class FakeSurveyDao : SurveyDao {
     val measurements = mutableListOf<SurveyMeasurement>()
     val relayLists = mutableSetOf<SessionRelay>()
     val directLists = mutableSetOf<SessionDirect>()
+    val quiet = mutableListOf<SurveyQuiet>()
 
     private fun updateSession(id: String, change: (SurveySession) -> SurveySession) {
         sessions.replaceAll { if (it.id == id) change(it) else it }
@@ -64,8 +65,32 @@ internal class FakeSurveyDao : SurveyDao {
     override fun sessionRows() = MutableStateFlow(sessions.toList())
 
     override suspend fun sessionsToUpload() = summaries()
-        .filter { it.session.upload && it.lastSeq > it.session.uploadedSeq }
+        .filter { (session, _, _, lastSeq) ->
+            session.upload &&
+                (
+                    lastSeq > session.uploadedSeq ||
+                        (
+                            !session.quietUploaded &&
+                                session.status != SurveyStatus.RECORDING &&
+                                quiet.any { it.sessionId == session.id }
+                            )
+                    )
+        }
         .sortedBy { it.session.startedAt }
+
+    override suspend fun insertQuiet(squares: List<SurveyQuiet>) {
+        quiet.removeAll { old -> squares.any { it.sessionId == old.sessionId && it.x == old.x && it.y == old.y } }
+        quiet += squares
+    }
+
+    override suspend fun quietSquares(sessionId: String) =
+        quiet.filter { it.sessionId == sessionId }.sortedWith(compareBy({ it.x }, { it.y }))
+
+    override suspend fun quietUploaded(sessionId: String) = updateSession(sessionId) { it.copy(quietUploaded = true) }
+
+    override suspend fun deleteQuiet(sessionId: String) {
+        quiet.removeAll { it.sessionId == sessionId }
+    }
 
     override suspend fun uploadAllowed(sessionId: String) = sessions.any { it.id == sessionId && it.upload }
 
@@ -195,6 +220,7 @@ internal class FakeSurveyDao : SurveyDao {
             serverSkipped = 0,
             serverSkipReasons = null,
             news = it.news?.copy(newCells = null),
+            quietUploaded = false,
         )
     }
 

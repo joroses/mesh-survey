@@ -206,6 +206,8 @@ class SurveyRecorder(
         /** Only the writer touches it. */
         val newToYou: NewToYou,
     ) {
+        val quiet = QuietSquares()
+
         /**
          * The transport session whose node and LoRa settings the watcher has checked against this session; only its
          * packets are recorded. Null while the radio is away, and a reconnect is a new transport session, so the
@@ -331,6 +333,14 @@ class SurveyRecorder(
         pauseGps()
         current.rows.close()
         writer?.join() // Saves the rows already queued.
+        // Before the end, which lets uploads send them.
+        safeCatching {
+            dao.insertQuiet(
+                current.quiet.quiet().map { (square, dwellMs) ->
+                    SurveyQuiet(current.session.id, square.x, square.y, dwellMs)
+                },
+            )
+        }
         safeCatching { dao.endSession(current.session.id, status, clock.wallTimeMs()) }
         // A session that never uploads gets its counts here; one that does, after each upload too.
         safeCatching { dao.recountNews(current.session.id) }
@@ -422,8 +432,9 @@ class SurveyRecorder(
                 fix,
                 current.defaultKeyChannels,
             )
-        if (row != null && current.rows.trySend(row).isFailure) {
-            Logger.w { "Signal survey queue full; dropped a packet" }
+        if (row != null) {
+            current.quiet.heard(row.cellX?.let { x -> row.cellY?.let { y -> SurveyCell(x, y) } })
+            if (current.rows.trySend(row).isFailure) Logger.w { "Signal survey queue full; dropped a packet" }
         }
         // Only the packet says which request it answers.
         val requestId = packet.decoded?.request_id
@@ -637,6 +648,7 @@ class SurveyRecorder(
         val started = safeCatching {
             location.start { newFix ->
                 fix = newFix
+                active?.let { current -> quietFix(current, newFix) }
                 mutableState.update { it.copy(fix = newFix) }
             }
         }
@@ -644,7 +656,18 @@ class SurveyRecorder(
         if (started.isFailure) mutableState.update { it.copy(problem = SurveyProblem.NO_LOCATION) }
     }
 
+    /** Only while the radio is checked do its packets reach [record], so only then is silence quiet. */
+    private fun quietFix(current: Active, newFix: SurveyFix) {
+        if (current.verified == null) return current.quiet.pause()
+        val ageMs = clock.elapsedRealtimeMs() - newFix.elapsedRealtimeMs
+        current.quiet.fix(
+            newFix.elapsedRealtimeMs,
+            sigSleuthCell(newFix.latitude, newFix.longitude, newFix.accuracyM, ageMs),
+        )
+    }
+
     private fun pauseGps() {
+        active?.quiet?.pause()
         location.stop()
         fix = null
         mutableState.update { it.copy(waitingForRadio = active != null, fix = null) }

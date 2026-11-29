@@ -293,6 +293,28 @@ class SurveyRecorderTest {
         }
 
     @Test
+    fun `a stopped session saves, by square, the time its radio was checked and heard nothing`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val recorder = recorder()
+            recorder.start()
+            val settings = lora.value
+            fun fixAt(second: Long, latitude: Double) {
+                elapsedRealtime = second * 1_000
+                location.send(SurveyFix(elapsedRealtime, latitude, 1.57, 5f))
+            }
+
+            (5L..15L step 5).forEach { fixAt(it, 41.9) }
+            // Settings that may still settle back: until they do, the radio is not verified.
+            lora.value = settings.newBuilder().apply { frequency_offset = 0.01f }.build()
+            (20L..30L step 5).forEach { fixAt(it, 42.5) }
+            lora.value = settings
+            recorder.stop()
+
+            val square = QuietSquare.of(SurveyCell.of(41.9, 1.57))
+            assertEquals(listOf(SurveyQuiet(dao.sessions.single().id, square.x, square.y, 10_000)), dao.quiet)
+        }
+
+    @Test
     fun `a lost radio pauses GPS until it returns, and ends the session if it stays away`() =
         runTest(UnconfinedTestDispatcher()) {
             val recorder = recorder()

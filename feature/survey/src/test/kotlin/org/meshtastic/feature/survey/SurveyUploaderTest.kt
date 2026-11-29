@@ -104,6 +104,12 @@ class SurveyUploaderTest {
     /** More fields for every answer, such as the heard nodes; none, as from an older server, by default. */
     private var replyFields = ""
 
+    /** The answer's fields for quiet squares, which come with no measurements; none from an older server. */
+    private var quietReply = """, "quiet_saved": 1"""
+
+    /** Whether the server answers a batch without saying which rows it has. */
+    private var keepsNone = false
+
     private val answers = SurveyAnswers()
 
     /** Whether Android says the phone reaches the internet, and its changes. */
@@ -126,6 +132,18 @@ class SurveyUploaderTest {
             received += body
             onBatch()
             val rows = body.getValue("measurements").jsonArray
+            if (rows.isEmpty()) {
+                return@MockEngine respond(
+                    """{"last_seq": null$quietReply}""",
+                    headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+            }
+            if (keepsNone) {
+                return@MockEngine respond(
+                    """{"saved": 0, "last_seq": null}""",
+                    headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+            }
             val lastSeq = rows.last().jsonObject.getValue("seq").jsonPrimitive.long
             val skipped = skipPerBatch.entries.joinToString { (reason, count) -> "\"$reason\": $count" }
             respond(
@@ -663,6 +681,17 @@ class SurveyUploaderTest {
     }
 
     @Test
+    fun `a batch answered without the rows kept saves an error and keeps uploaded_seq`() = runTest {
+        record("a", 3)
+        keepsNone = true
+
+        uploader().upload()
+
+        assertEquals(0L, dao.sessions.single().uploadedSeq)
+        assertEquals("Unexpected reply from the server", dao.sessions.single().lastUploadError)
+    }
+
+    @Test
     fun `a server name that cannot be looked up is saved as no connection, not as the lookup error`() = runTest {
         record("a", 3)
         val uploader = uploader()
@@ -824,5 +853,58 @@ class SurveyUploaderTest {
         fail = false
         assertTrue(uploader.uploadIfAutomatic())
         assertEquals(0L, dao.sessions.single().uploadedSeq)
+    }
+
+    /** Ends a recording session with quiet squares at (x, y). */
+    private suspend fun end(sessionId: String, vararg squares: Pair<Int, Int>) {
+        dao.insertQuiet(squares.map { (x, y) -> SurveyQuiet(sessionId, x, y, dwellMs = 30_000) })
+        dao.endSession(sessionId, SurveyStatus.STOPPED, endedAt = 2_000)
+    }
+
+    @Test
+    fun `an ended session's quiet squares go once, after its measurements, and count as none of them`() = runTest {
+        record("a", 2)
+        val uploader = uploader()
+        uploader.upload()
+        end("a", 16_526 to 12_173, 16_527 to 12_173)
+
+        uploader.upload()
+        uploader.upload()
+
+        assertEquals(2, received.size)
+        assertTrue(received.last().getValue("measurements").jsonArray.isEmpty())
+        val quiet = received.last().getValue("quiet").jsonObject
+        assertEquals(2_000L, quiet.getValue("ended_at_ms").jsonPrimitive.long)
+        assertEquals(
+            listOf(16_526L, 16_527L),
+            quiet.getValue("squares").jsonArray.map { it.jsonObject.getValue("x").jsonPrimitive.long },
+        )
+        assertTrue(dao.sessions.single().quietUploaded)
+        assertEquals(2L, dao.sessions.single().serverKept)
+    }
+
+    @Test
+    fun `a session that heard nothing at all still sends its quiet squares`() = runTest {
+        record("a", 0)
+        end("a", 1 to 1)
+
+        uploader().upload()
+
+        assertEquals(1, received.size)
+        assertTrue(dao.sessions.single().quietUploaded)
+    }
+
+    @Test
+    fun `quiet squares an older server ignores wait for a server that keeps them`() = runTest {
+        quietReply = ""
+        record("a", 0)
+        end("a", 1 to 1)
+        val uploader = uploader()
+
+        assertTrue(uploader.upload())
+        assertFalse(dao.sessions.single().quietUploaded)
+        quietReply = """, "quiet_saved": 1"""
+        uploader.upload()
+        assertTrue(dao.sessions.single().quietUploaded)
     }
 }

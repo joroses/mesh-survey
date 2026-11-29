@@ -68,7 +68,8 @@ import kotlin.time.Duration.Companion.seconds
  * newest for each relay byte is saved ([SavedAnswer]). It also says what each row adds to SigSleuth's map, which is
  * saved on the row and counted on its session ([SurveyNews]).
  */
-@Suppress("LongParameterList") // Injected collaborators.
+// Injected collaborators, and one small function per step of a run.
+@Suppress("LongParameterList", "TooManyFunctions")
 @Single
 class SurveyUploader(
     private val dao: SurveyDao,
@@ -192,7 +193,7 @@ class SurveyUploader(
                     saved = true
                     progress = progress.copy(acknowledged = acknowledged)
                     answers.progress?.invoke(session.id, progress.copy(failed = false))
-                }
+                } && sendQuiet(session, target)
             progress = progress.copy(failed = !sent)
             return sent
         } finally {
@@ -231,13 +232,17 @@ class SurveyUploader(
                 Logger.w { "Signal survey upload failed: ${error.message}" }
                 return false
             }
+            val lastSeq = response.lastSeq
+            if (lastSeq == null) {
+                dao.uploadFailed(session.id, "Unexpected reply from the server")
+                return false
+            }
             // Counted only when the phone records the batch, so a batch sent again is not counted twice.
             kept += response.saved + response.alreadySaved
             skipped += response.skipped.values.sum()
             response.skipped.forEach { (reason, count) ->
                 skipReasons[reason] = skipReasons.getOrElse(reason) { 0 } + count
             }
-            val lastSeq = response.lastSeq
             val heard = serverAnswers(rows, response)
             dao.batchUploaded(
                 session.id,
@@ -259,6 +264,33 @@ class SurveyUploader(
             }
             afterSeq = lastSeq
         }
+    }
+
+    /**
+     * Sends an ended session's quiet squares, once its measurements are all sent. They add nothing to the session's
+     * counts. An older server ignores them, so they wait for one that keeps them.
+     */
+    @Suppress("ReturnCount")
+    private suspend fun sendQuiet(session: SurveySession, target: SurveyUploadSettings): Boolean {
+        val endedAt = session.endedAt
+        if (session.quietUploaded || session.status == SurveyStatus.RECORDING || endedAt == null) return true
+        val squares = dao.quietSquares(session.id)
+        for (chunk in squares.chunked(BATCH_SIZE)) {
+            if (!dao.uploadAllowed(session.id)) return true
+            if (!isLocalUrl(target.url) && !internet.online()) {
+                dao.uploadFailed(session.id, NO_CONNECTION)
+                return false
+            }
+            val quiet = UploadQuiet(endedAt, chunk.map { UploadQuietSquare(it.x, it.y, it.dwellMs) })
+            val response =
+                post(target, UploadRequest(session.toUpload(), emptyList(), quiet)).getOrElse { error ->
+                    dao.uploadFailed(session.id, errorText(error))
+                    return false
+                }
+            if (response.quietSaved == null) return true
+        }
+        if (squares.isNotEmpty()) dao.quietUploaded(session.id)
+        return true
     }
 
     private suspend fun post(target: SurveyUploadSettings, request: UploadRequest): Result<UploadResponse> =
@@ -393,7 +425,18 @@ private fun UploadHeard.evidence(): LinkEvidence? = when {
     else -> LinkEvidence(linkKm, linkOffsetMs, linkMine, linkRssi)
 }
 
-@Serializable internal data class UploadRequest(val session: UploadSession, val measurements: List<UploadMeasurement>)
+@Serializable
+internal data class UploadRequest(
+    val session: UploadSession,
+    val measurements: List<UploadMeasurement>,
+    val quiet: UploadQuiet? = null,
+)
+
+/** A session's [SurveyQuiet] squares, sent once it has ended at [endedAtMs]. */
+@Serializable
+internal data class UploadQuiet(@SerialName("ended_at_ms") val endedAtMs: Long, val squares: List<UploadQuietSquare>)
+
+@Serializable internal data class UploadQuietSquare(val x: Int, val y: Int, @SerialName("dwell_ms") val dwellMs: Long)
 
 @Serializable
 internal data class UploadSession(
@@ -428,18 +471,20 @@ internal data class UploadMeasurement(
 )
 
 /**
- * SigSleuth's answer: [lastSeq] is the batch's highest seq, saved or not; [skipped] counts unusable rows by reason.
- * [heard] has the node each usable row heard, or possible relays when unknown, and [nodes] the names of those named;
- * older servers send neither.
+ * SigSleuth's answer: [lastSeq] is the batch's highest seq, saved or not, null without measurements; [skipped] counts
+ * unusable rows by reason. [heard] has the node each usable row heard, or possible relays when unknown, and [nodes] the
+ * names of those named; older servers send neither. [quietSaved] counts new quiet squares; null from a server that
+ * ignores them.
  */
 @Serializable
 internal data class UploadResponse(
     val saved: Long = 0,
     @SerialName("already_saved") val alreadySaved: Long = 0,
     val skipped: Map<String, Long> = emptyMap(),
-    @SerialName("last_seq") val lastSeq: Long,
+    @SerialName("last_seq") val lastSeq: Long? = null,
     val heard: List<UploadHeard> = emptyList(),
     val nodes: List<UploadNode> = emptyList(),
+    @SerialName("quiet_saved") val quietSaved: Long? = null,
 )
 
 @Serializable

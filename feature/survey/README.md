@@ -10,6 +10,7 @@ What a survey records, from a privacy point of view, and how to install the app:
 - **Each row** holds the time, the phone's newest GPS fix with its accuracy and age, SNR, RSSI, hop counts, relay byte, sender, recipient and packet ID. For a packet the node decoded, also the sender's OK to MQTT bit and whether its channel uses the default key, the only one SigSleuth can read.
 - **GPS** has its own one-second request; the app's location updates come every 30 s. Mock locations are ignored.
 - **A session** saves the radio settings (preset, spreading factor, bandwidth, frequency) so SigSleuth can tell networks apart. It ends on Stop, when the node or its LoRa settings change, or when the radio is away for 30 minutes; reconnecting sooner resumes it. While the radio is away, GPS is off and nothing is recorded.
+- **Quiet squares.** The phone also counts the time it spends in each ~900 m square (zoom 15) with the radio connected, a usable fix and nothing heard, leaving out every square where it heard any packet. They are saved when the session ends; a session the app was killed in has none.
 - Sessions stay in their own database, `signal_survey.db`, until you delete them.
 
 ## Uploading
@@ -17,6 +18,7 @@ What a survey records, from a privacy point of view, and how to install the app:
 - Only sessions you allow are sent: those started with **Upload automatically** on, and those you upload by hand. Turning the switch off during a session keeps the rest of it on the phone.
 - While recording, the app uploads every minute, in batches of 500 rows; after failures in a row it waits 2, 4, 8, then 10 minutes, but runs as soon as Android says the phone reaches the internet again. Each request gives up after 20 s, and a run sends nothing while Android says the phone has no internet. A failed automatic upload is tried again once the phone is online, even after a reboot, waiting up to 30 s for Android to confirm the internet.
 - The server address must start with `https://`; plain `http://` works only for `localhost`. The password goes in an HTTP Basic header.
+- Once a session has ended and its rows are sent, its quiet squares go too: each square and its time, with when the session ended. A server that ignores them gets them again on a later run. They are not in the card's counts.
 - Each session card shows what SigSleuth kept and skipped (no position, fix too old, …). Saving a different server address resets these counts, and the new server gets every allowed session from the start.
 
 ## What a session adds
@@ -57,6 +59,7 @@ Compared with Settings → "Export all packets", it has the phone's own GPS fix 
 | :--- | :--- |
 | `core/repository/.../SurveyPacketTap.kt` | The hook: `MeshMessageProcessorImpl` hands it every raw packet before decoding |
 | `SurveyCapture.kt` | Which packets become rows, and each row's map cell |
+| `SurveyQuiet.kt` | Quiet squares: where a session heard nothing |
 | `SurveyRecorder.kt` | Sessions: start, stop, radio away, settings changes |
 | `SurveyService.kt` | The foreground service (type `location`) and its notification |
 | `SurveyGpsAlert.kt` | When to sound the "No GPS fix" notification |
@@ -72,7 +75,7 @@ Compared with Settings → "Export all packets", it has the phone's own GPS fix 
 | `ui/SurveyScreen.kt`, `ui/SurveyViewModel.kt` | The screen |
 | `SurveyLaunch.kt`, `SurveyTileService.kt` | The launcher shortcut, the Quick Settings tile, and the link to the screen they open |
 
-Some rules copy SigSleuth's and must change with it: the fix limits behind the GPS warning (10 s, 100 m), the map cells (zoom 17 tiles) and when two sessions are on the same network (same spreading factor and bandwidth, frequencies within half a bandwidth).
+Some rules copy SigSleuth's and must change with it: the fix limits behind the GPS warning (10 s, 100 m), the map cells (zoom 17 tiles), the quiet squares (zoom 15) and when two sessions are on the same network (same spreading factor and bandwidth, frequencies within half a bandwidth).
 
 ## Build and try
 

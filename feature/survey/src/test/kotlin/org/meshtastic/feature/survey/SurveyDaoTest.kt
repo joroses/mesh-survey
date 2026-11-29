@@ -103,6 +103,25 @@ class SurveyDaoTest {
     }
 
     @Test
+    fun `an ended session's quiet squares wait for upload until sent, and go again to a new server`() = runTest {
+        dao.insertSession(session("quiet", startedAt = 1))
+        dao.insertSession(session("recording", startedAt = 2))
+        dao.insertSession(session("private", startedAt = 3, upload = false))
+        for (id in listOf("quiet", "recording", "private")) dao.insertQuiet(listOf(SurveyQuiet(id, 1, 2, 30_000)))
+        dao.endSession("quiet", SurveyStatus.STOPPED, endedAt = 10)
+        dao.endSession("private", SurveyStatus.STOPPED, endedAt = 10)
+
+        assertEquals(listOf("quiet"), dao.sessionsToUpload().map { it.session.id })
+        dao.quietUploaded("quiet")
+        assertEquals(emptyList(), dao.sessionsToUpload())
+        dao.resetSessionUploads()
+        assertEquals(listOf("quiet"), dao.sessionsToUpload().map { it.session.id })
+
+        dao.deleteSession("quiet")
+        assertEquals(emptyList(), dao.quietSquares("quiet"))
+    }
+
+    @Test
     fun `news count distinct cells, relays and directs including fixless, and forget SigSleuth with its server`() =
         runTest {
             dao.insertSession(session("s", startedAt = 1))

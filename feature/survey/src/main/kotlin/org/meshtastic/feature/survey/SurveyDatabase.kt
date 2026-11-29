@@ -45,8 +45,8 @@ enum class SurveyStatus {
 
 /**
  * One recording run with one survey node and one set of LoRa settings. Node numbers are stored unsigned, as SigSleuth
- * expects them. [uploadedSeq] is the highest measurement [SurveyMeasurement.seq] SigSleuth has acknowledged. Only a
- * session with [upload] set is ever sent.
+ * expects them. [uploadedSeq] is the highest measurement [SurveyMeasurement.seq] SigSleuth has acknowledged, and
+ * [quietUploaded] whether it has the session's [SurveyQuiet] squares. Only a session with [upload] set is ever sent.
  */
 @Entity(tableName = "survey_session")
 data class SurveySession(
@@ -81,6 +81,7 @@ data class SurveySession(
     @ColumnInfo(defaultValue = "0") val upload: Boolean = false,
     /** What the session measured and added to SigSleuth's map, as last counted; null before the first count. */
     @Embedded(prefix = "news_") val news: SurveyNews? = null,
+    @ColumnInfo(name = "quiet_uploaded", defaultValue = "0") val quietUploaded: Boolean = false,
 )
 
 /**
@@ -380,8 +381,25 @@ interface SurveyDao {
      */
     fun sessions(): Flow<List<SurveySessionSummary>> = sessionRows().map { summaries() }
 
-    @Query("$SUMMARY WHERE s.upload GROUP BY s.id HAVING MAX(m.seq) > s.uploaded_seq ORDER BY s.started_at")
+    /** Allowed sessions with measurements, or once ended quiet squares, that SigSleuth does not have yet. */
+    @Query(
+        "$SUMMARY WHERE s.upload GROUP BY s.id HAVING MAX(m.seq) > s.uploaded_seq OR (NOT s.quiet_uploaded " +
+            "AND s.status != 'RECORDING' AND EXISTS (SELECT 1 FROM survey_quiet q WHERE q.session_id = s.id)) " +
+            "ORDER BY s.started_at",
+    )
     suspend fun sessionsToUpload(): List<SurveySessionSummary>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertQuiet(squares: List<SurveyQuiet>)
+
+    @Query("SELECT * FROM survey_quiet WHERE session_id = :sessionId ORDER BY x, y")
+    suspend fun quietSquares(sessionId: String): List<SurveyQuiet>
+
+    @Query("UPDATE survey_session SET quiet_uploaded = 1 WHERE id = :sessionId")
+    suspend fun quietUploaded(sessionId: String)
+
+    @Query("DELETE FROM survey_quiet WHERE session_id = :sessionId")
+    suspend fun deleteQuiet(sessionId: String)
 
     /** Whether [sessionId] may still be sent; false once it is private again or deleted. */
     @Query("SELECT EXISTS(SELECT 1 FROM survey_session WHERE id = :sessionId AND upload)")
@@ -523,7 +541,7 @@ interface SurveyDao {
     @Query(
         "UPDATE survey_session SET uploaded_seq = 0, last_upload_at = NULL, last_upload_error = NULL, " +
             "server_kept = 0, server_skipped = 0, server_skip_reasons = NULL, " +
-            "news_new_cells = NULL",
+            "news_new_cells = NULL, quiet_uploaded = 0",
     )
     suspend fun resetSessionUploads()
 
@@ -706,6 +724,7 @@ interface SurveyDao {
         deleteMeasurements(sessionId)
         deleteRelays(sessionId)
         deleteDirect(sessionId)
+        deleteQuiet(sessionId)
         deleteSessionRow(sessionId)
         recountAfter(session, cells)
     }
@@ -747,8 +766,9 @@ interface SurveyDao {
         SavedAnswer::class,
         SessionRelay::class,
         SessionDirect::class,
+        SurveyQuiet::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = true,
     // 2: what SigSleuth kept and skipped of each session. 3: each measurement's consent bit and default key. 4: whether
     // each session may be uploaded. 5: each measurement's cell, what SigSleuth said it adds and what it adds to the
@@ -758,7 +778,8 @@ interface SurveyDao {
     // 7: SigSleuth's answer for each session's relay bytes, empty until the next uploads. 8: a near link's node and km.
     // 9: the local relay and direct counts renamed, as relays and direct senders rather than cells. 10: each session's
     // distinct relay bytes and direct senders (fixless packets too) in their own lists, the new ones counted from them
-    // across the network. 11: the SNR at which a ping's answer heard the survey node.
+    // across the network. 11: the SNR at which a ping's answer heard the survey node. 12: each session's quiet squares
+    // and whether SigSleuth has them.
     autoMigrations =
     [
         AutoMigration(from = 1, to = 2),
@@ -771,6 +792,7 @@ interface SurveyDao {
         AutoMigration(from = 8, to = 9, spec = RenameNewKeys::class),
         AutoMigration(from = 9, to = 10, spec = FillSessionLists::class),
         AutoMigration(from = 10, to = 11),
+        AutoMigration(from = 11, to = 12),
     ],
 )
 abstract class SurveyDatabase : RoomDatabase() {
