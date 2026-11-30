@@ -252,25 +252,71 @@ class SurveyRecorderTest {
         }
 
     @Test
-    fun `packets from a reconnect wait until the handshake has finished`() = runTest(UnconfinedTestDispatcher()) {
-        val recorder = recorder()
-        recorder.start()
-        hear()
+    fun `packets from a reconnect wait until the handshake and connect settle have finished`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val recorder = recorder()
+            recorder.start()
+            hear()
 
-        service.setConnectionState(ConnectionState.Disconnected)
-        hear()
-        radio.restartTransport()
-        service.setConnectionState(ConnectionState.Connecting)
-        hear(generation = 2) // The new transport, before its handshake has confirmed the node and settings.
-        assertEquals(1, recorder.state.value.measurementCount)
+            service.setConnectionState(ConnectionState.Disconnected)
+            hear()
+            radio.restartTransport()
+            service.setConnectionState(ConnectionState.Connecting)
+            hear(generation = 2) // The new transport, before its handshake has confirmed the node and settings.
+            assertEquals(1, recorder.state.value.measurementCount)
 
-        service.setConnectionState(ConnectionState.Connected)
-        hear(generation = 1) // The old transport is gone.
-        hear(generation = 2)
+            service.setConnectionState(ConnectionState.Connected)
+            hear(generation = 1) // The old transport is gone.
+            hear(generation = 2) // Within CONNECT_SETTLE: queued replays from an RTC-less radio stay out.
+            assertEquals(1, recorder.state.value.measurementCount)
 
-        assertEquals(2, recorder.state.value.measurementCount)
-        assertEquals(SurveyStatus.RECORDING, dao.sessions.single().status)
-    }
+            elapsedRealtime += SurveyRecorder.CONNECT_SETTLE.inWholeMilliseconds - 1
+            hear(generation = 2)
+            assertEquals(1, recorder.state.value.measurementCount)
+
+            elapsedRealtime += 1
+            hear(generation = 1) // Still rejected after settle.
+            hear(generation = 2)
+            assertEquals(2, recorder.state.value.measurementCount)
+            assertEquals(SurveyStatus.RECORDING, dao.sessions.single().status)
+        }
+
+    @Test
+    fun `fresh connect settles for 15 s before recording packets or quiet dwell, unless already settled`() =
+        runTest(UnconfinedTestDispatcher()) {
+            service.setConnectionState(ConnectionState.Disconnected)
+            val recorder = recorder()
+            service.setConnectionState(ConnectionState.Connected)
+            assertTrue(recorder.start())
+
+            // Within 15 s of a fresh connect: packets and quiet dwell are both ignored.
+            location.send(SurveyFix(elapsedRealtime, 41.9, 1.57, 5f))
+            elapsedRealtime += 10_000
+            location.send(SurveyFix(elapsedRealtime, 41.9, 1.57, 5f))
+            hear()
+            assertEquals(0, recorder.state.value.measurementCount)
+
+            // Past 15 s: quiet dwell and packets record normally.
+            elapsedRealtime += SurveyRecorder.CONNECT_SETTLE.inWholeMilliseconds
+            location.send(SurveyFix(elapsedRealtime, 43.0, 1.57, 5f))
+            elapsedRealtime += 5_000
+            location.send(SurveyFix(elapsedRealtime, 43.0, 1.57, 5f))
+            location.send(SurveyFix(elapsedRealtime, 42.5, 1.57, 5f))
+            hear()
+            assertEquals(1, recorder.state.value.measurementCount)
+
+            // Only the post-settle quiet square (43.0) was saved, not 41.9; a new session starts settled immediately.
+            val firstSessionId = dao.sessions.single().id
+            recorder.stop()
+            val postSettleSquare = QuietSquare.of(SurveyCell.of(43.0, 1.57))
+            assertEquals(
+                listOf(SurveyQuiet(firstSessionId, postSettleSquare.x, postSettleSquare.y, 5_000)),
+                dao.quiet,
+            )
+            assertTrue(recorder.start())
+            hear()
+            assertEquals(1, recorder.state.value.measurementCount)
+        }
 
     @Test
     fun `settings that differ only for a moment during a reconnect keep the session`() =
@@ -285,6 +331,7 @@ class SurveyRecorderTest {
             channels.setChannelSet(primaryChannel("Hike")) // The handshake's channels, not yet the node's.
             advanceTimeBy(SurveyRecorder.LORA_SETTLE / 2)
             channels.setChannelSet(settings)
+            elapsedRealtime += SurveyRecorder.CONNECT_SETTLE.inWholeMilliseconds
             hear(generation = 2)
             advanceTimeBy(SurveyRecorder.LORA_SETTLE * 2)
 

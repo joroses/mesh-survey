@@ -236,6 +236,15 @@ class SurveyRecorder(
 
     /** Last ping ID firmware refused; kept in case the refusal arrives before [sendPing] publishes [SurveyPing]. */
     @Volatile private var lastRefusedPingId: Int? = null
+
+    /**
+     * Monotonic time when the radio last transitioned into [ConnectionState.Connected], or null while disconnected.
+     * Initialized as already settled when the radio was connected before this recorder existed; any connect or
+     * reconnect after that waits [CONNECT_SETTLE] so unstamped packets replayed by an RTC-less radio are dropped.
+     */
+    @Volatile
+    private var connectedSinceElapsedMs: Long? =
+        if (service.connectionState.value == ConnectionState.Connected) ALREADY_SETTLED else null
     private var writer: Job? = null
     private var watcher: Job? = null
     private var refresher: Job? = null
@@ -250,12 +259,19 @@ class SurveyRecorder(
         answers.serverChanged = {
             mutableState.update { it.copy(acknowledged = 0, uploadFailing = false, news = null) }
         }
-        // "Connect a radio first" is out of date as soon as one connects.
+        // "Connect a radio first" is out of date as soon as one connects, and every connect/reconnect starts the
+        // settle window for unstamped replays from RTC-less radios.
         scope.launch {
+            var wasConnected = service.connectionState.value == ConnectionState.Connected
             service.connectionState.collect { connection ->
-                if (connection == ConnectionState.Connected) {
+                val connected = connection == ConnectionState.Connected
+                if (connected && !wasConnected) {
+                    connectedSinceElapsedMs = clock.elapsedRealtimeMs()
                     mutableState.update { if (it.problem == SurveyProblem.NO_RADIO) it.copy(problem = null) else it }
+                } else if (!connected) {
+                    connectedSinceElapsedMs = null
                 }
+                wasConnected = connected
             }
         }
     }
@@ -409,8 +425,14 @@ class SurveyRecorder(
         return false
     }
 
+    private fun isSettled(): Boolean {
+        val since = connectedSinceElapsedMs ?: return false
+        return since == ALREADY_SETTLED || clock.elapsedRealtimeMs() - since >= CONNECT_SETTLE.inWholeMilliseconds
+    }
+
     private fun onPacket(packet: MeshPacket, session: RadioSessionContext) {
         val current = active?.takeIf { it.verified == session } ?: return
+        if (!isSettled()) return
         safeCatching { record(current, packet) }
             .onFailure { e ->
                 if (!current.loggedFailure) {
@@ -660,9 +682,9 @@ class SurveyRecorder(
         if (started.isFailure) mutableState.update { it.copy(problem = SurveyProblem.NO_LOCATION) }
     }
 
-    /** Only while the radio is checked do its packets reach [record], so only then is silence quiet. */
+    /** Only while the radio is checked and settled do its packets reach [record], so only then is silence quiet. */
     private fun quietFix(current: Active, newFix: SurveyFix) {
-        if (current.verified == null) return current.quiet.pause()
+        if (current.verified == null || !isSettled()) return current.quiet.pause()
         val ageMs = clock.elapsedRealtimeMs() - newFix.elapsedRealtimeMs
         current.quiet.fix(
             newFix.elapsedRealtimeMs,
@@ -684,8 +706,15 @@ class SurveyRecorder(
         /** How long LoRa settings must differ from the session's before it ends. */
         val LORA_SETTLE = 10.seconds
 
+        /**
+         * How long after connecting packets and quiet dwell wait, so unstamped replays queued while disconnected on an
+         * RTC-less radio are not placed at the current location.
+         */
+        val CONNECT_SETTLE = 15.seconds
+
         /** How often a recording session checks whether SigSleuth's relay node list needs fetching. */
         val RELAY_NODES_RETRY = 10.minutes
+        private const val ALREADY_SETTLED = Long.MIN_VALUE
         private const val QUEUE_CAPACITY = 256
     }
 }
