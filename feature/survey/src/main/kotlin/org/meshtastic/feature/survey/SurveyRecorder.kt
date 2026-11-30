@@ -68,6 +68,8 @@ data class SurveyState(
     val session: SurveySession? = null,
     val waitingForRadio: Boolean = false,
     val measurementCount: Int = 0,
+    /** This session's measurements with a valid cell, coordinates and RSSI, for the map overlay. */
+    val placedCount: Int = 0,
     /** This session's measurements heard straight from their sender ([isDirect]). */
     val directCount: Int = 0,
     /** How many of this session's measurements SigSleuth has answered for. */
@@ -460,9 +462,11 @@ class SurveyRecorder(
                 current.neighbours.evidenceFor(row, nodes.nodeDBbyNum.value, current.mapped, current.surveyNode)
             // After the guess, so a packet is never its own evidence.
             current.neighbours.record(row)
+            val placed = row.cellX != null && row.latitude != null && row.longitude != null && row.rxRssi != null
             mutableState.update {
                 it.copy(
                     measurementCount = it.measurementCount + 1,
+                    placedCount = it.placedCount + if (placed) 1 else 0,
                     directCount = it.directCount + if (row.isDirect()) 1 else 0,
                     lastMeasurement = row,
                     newToYou = current.newToYou.news,

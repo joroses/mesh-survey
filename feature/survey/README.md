@@ -1,6 +1,6 @@
 # Signal survey (`:feature:survey`)
 
-Mesh Survey's own feature; upstream Meshtastic-Android doesn't have it. While a survey runs, the phone saves every LoRa packet its connected node hears, with the phone's GPS position at that moment. Sessions can be exported as CSV or uploaded to a [SigSleuth](https://github.com/joroses/sigsleuth) server, which turns them into a coverage map. It lives in Settings → Advanced → Signal Survey, also reached from a launcher shortcut (long-press the app icon, once the screen has been opened) and a Quick Settings tile that starts and stops a survey. Android only, since it needs the phone's GPS.
+Mesh Survey's signal survey, extending upstream's map-overlay survey (`#8066`). While a survey runs, the phone saves every LoRa packet its connected node hears (including undecrypted packets), with the phone's GPS position at that moment. Sessions stay in `signal_survey.db`, can be exported as CSV or uploaded to a [SigSleuth](https://github.com/joroses/sigsleuth) server, and also feed upstream's live map overlay, heatmap, direct-link lines, and AR ground view through `SurveyMapRepository` (`SignalSurveyRepository`). It lives in Settings → Advanced → Signal Survey, in the Map layers sheet, and behind a launcher shortcut (long-press the app icon, once the screen has been opened) and a Quick Settings tile. Android only, since it needs the phone's GPS.
 
 What a survey records, from a privacy point of view, and how to install the app: see the [top-level README](../../README.md#privacy).
 
@@ -70,6 +70,7 @@ Compared with Settings → "Export all packets", it has the phone's own GPS fix 
 | `SurveyCue.kt`, `SurveySoundPlayer.kt` | Which sound cue a change calls for, and the cues' sounds |
 | `SurveyLocation.kt` | The one-second GPS request |
 | `SurveyDatabase.kt` | Room database `signal_survey.db` and its migrations |
+| `SurveyMapRepository.kt` | Adapts `SurveyRecorder` and `SurveyDao` to upstream's `SignalSurveyRepository` for the map overlay, heatmap and AR ground view |
 | `SurveyNewToYou.kt` | "New to you", and recounting it after a delete |
 | `SurveyUploader.kt`, `SurveyUploadWorker.kt` | Uploads, and the retry once online |
 | `SurveyRelays.kt`, `SurveyRelayNodes.kt` | Relay guesses, and SigSleuth's list of relay nodes |
@@ -122,7 +123,7 @@ Keep these edits small; a rebase onto upstream has to carry them.
 | `feature/settings/.../radio/RadioConfig.kt` | the Settings entry, behind `showSignalSurvey` |
 | `feature/settings/src/androidMain/.../SettingsScreen.kt` | `showSignalSurvey = true` |
 | `.github/workflows/reusable-check.yml` | the module's tests and coverage in the `shard-app` test shard |
-| `core/resources/.../values/strings.xml`, `.skills/compose-ui/strings-index.txt` | `signal_survey` (the entry's title) |
+| `core/resources/.../values/strings.xml`, `values-ru/strings.xml`, `.skills/compose-ui/strings-index.txt` | `signal_survey` (the entry's title) and `signal_survey_description` (notes that uploads follow Signal Survey settings) |
 
 The fork's own name and identity, kept out of the Meshtastic trademark (see `CONTRIBUTING.md` → Forks and rebrands):
 

@@ -2142,7 +2142,6 @@
     <string name="signal">Сигнал</string>
     <string name="signal_quality">Качество сигнала</string>
     <string name="signal_survey_delete_confirm">Удалить этот сеанс и его показания?</string>
-    <string name="signal_survey_description">Только для прослушивания: записывает данные каждого пакета, который прослушивает твоё радио, с указанием местоположения твоего телефона и наносит их на карту. Ничего не отправляется, и журнал остается на этом устройстве.</string>
     <string name="signal_survey_export">Экспорт в CSV</string>
     <string name="signal_survey_heard_directly">Слушать прямо здесь</string>
     <string name="signal_survey_heatmap">Показать в виде тепловой карты</string>

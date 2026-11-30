@@ -50,6 +50,13 @@ class AndroidSurveyClock : SurveyClock {
     override fun elapsedRealtimeMs(): Long = SystemClock.elapsedRealtime()
 }
 
+/** Why phone GPS is or is not ready to start. */
+enum class SurveyLocationStatus {
+    READY,
+    NO_PERMISSION,
+    PROVIDER_OFF,
+}
+
 /**
  * The phone's GPS while a survey records. The app's own location source asks the fused provider every 30 s and drops
  * each fix's age, so the survey keeps its own 1 s GPS request.
@@ -57,6 +64,10 @@ class AndroidSurveyClock : SurveyClock {
 interface SurveyLocation {
     /** Whether GPS can start: precise location granted and the GPS provider on. */
     fun isAvailable(): Boolean
+
+    /** Whether GPS is ready, or which precondition is missing. */
+    fun status(): SurveyLocationStatus =
+        if (isAvailable()) SurveyLocationStatus.READY else SurveyLocationStatus.NO_PERMISSION
 
     fun start(onFix: (SurveyFix) -> Unit)
 
@@ -68,10 +79,16 @@ class AndroidSurveyLocation(private val context: Application) : SurveyLocation {
     private val manager = context.getSystemService(LocationManager::class.java)
     private var listener: LocationListenerCompat? = null
 
-    override fun isAvailable(): Boolean = ContextCompat.checkSelfPermission(
-        context,
-        Manifest.permission.ACCESS_FINE_LOCATION,
-    ) == PackageManager.PERMISSION_GRANTED && manager.isProviderEnabled(LocationManager.GPS_PROVIDER)
+    override fun status(): SurveyLocationStatus = when {
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) !=
+            PackageManager.PERMISSION_GRANTED -> SurveyLocationStatus.NO_PERMISSION
+
+        !manager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> SurveyLocationStatus.PROVIDER_OFF
+
+        else -> SurveyLocationStatus.READY
+    }
+
+    override fun isAvailable(): Boolean = status() == SurveyLocationStatus.READY
 
     @Suppress("MissingPermission") // isAvailable() checks it, and the recorder calls that first.
     @Synchronized

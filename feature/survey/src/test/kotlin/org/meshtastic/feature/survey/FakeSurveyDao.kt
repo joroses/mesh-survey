@@ -17,6 +17,8 @@
 package org.meshtastic.feature.survey
 
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 
 /** An in-memory [SurveyDao]; seqs count up across sessions as Room's do. */
 internal class FakeSurveyDao : SurveyDao {
@@ -27,6 +29,12 @@ internal class FakeSurveyDao : SurveyDao {
     val quiet = mutableListOf<SurveyQuiet>()
     private val mapIds = mutableMapOf<String, Long>()
     private var nextMapId = 1L
+
+    /** Bumped on each measurement write, as Room invalidates the table, so [mapSamples] queries again each time. */
+    private val measurementWrites = MutableStateFlow(0)
+
+    /** How many times [mapSamples] has queried. */
+    var mapSampleQueries = 0
 
     private fun updateSession(id: String, change: (SurveySession) -> SurveySession) {
         sessions.replaceAll { if (it.id == id) change(it) else it }
@@ -54,6 +62,7 @@ internal class FakeSurveyDao : SurveyDao {
     override suspend fun insertRow(measurement: SurveyMeasurement): Long {
         check(!failInserts) { "disk full" }
         measurements += measurement.copy(seq = measurements.size + 1L)
+        measurementWrites.update { it + 1 }
         return measurements.size.toLong()
     }
 
@@ -88,7 +97,10 @@ internal class FakeSurveyDao : SurveyDao {
 
     override suspend fun sessionIdOf(mapId: Long) = mapIds.entries.firstOrNull { it.value == mapId }?.key
 
-    override fun mapSamples(mapId: Long) = MutableStateFlow(mappableFor(mapId))
+    override fun mapSamples(mapId: Long) = measurementWrites.map {
+        mapSampleQueries++
+        mappableFor(mapId)
+    }
 
     override suspend fun mapSamplesOnce(mapId: Long) = mappableFor(mapId)
 
@@ -351,6 +363,7 @@ internal class FakeSurveyDao : SurveyDao {
 
     override suspend fun deleteMeasurements(sessionId: String) {
         measurements.removeAll { it.sessionId == sessionId }
+        measurementWrites.update { it + 1 }
     }
 
     override suspend fun deleteRelays(sessionId: String) {
