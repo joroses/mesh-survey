@@ -32,11 +32,13 @@ import co.touchlab.kermit.Logger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.android.ext.android.inject
@@ -53,6 +55,7 @@ class SurveyService : Service() {
     private val recorder: SurveyRecorder by inject()
     private val uploader: SurveyUploader by inject()
     private val uploadRuns: SurveyUploadRuns by inject()
+    private val settings: SurveySettings by inject()
     private val scope: ApplicationCoroutineScope by inject()
     private var job: Job? = null
 
@@ -91,6 +94,7 @@ class SurveyService : Service() {
                         launch { updateNotification() },
                         launch { uploadRuns.whileRecording() },
                         launch { alertWithoutGps() },
+                        launch { playCues() },
                     )
                 recorder.state.first { it.session == null }
                 // Join, not just cancel: a notify() still running would bring the notification back after removal.
@@ -151,14 +155,34 @@ class SurveyService : Service() {
                         state.takeIf { it.waitingForRadio }?.let { alert.paused() },
                     )
                 when (changes.lastOrNull()) {
-                    GpsAlertChange.SOUND -> manager.notify(GPS_NOTIFICATION_ID, gpsAlert(silent = false))
+                    GpsAlertChange.SOUND ->
+                        manager.notify(GPS_NOTIFICATION_ID, gpsAlert(silent = !settings.sounds.first().on))
+
                     GpsAlertChange.SHOW_QUIETLY -> manager.notify(GPS_NOTIFICATION_ID, gpsAlert(silent = true))
+
                     GpsAlertChange.REMOVE -> manager.cancel(GPS_NOTIFICATION_ID)
+
                     null -> Unit
                 }
             }
         } finally {
             manager.cancel(GPS_NOTIFICATION_ID)
+        }
+    }
+
+    /** Plays [surveyCue]'s cues while [SurveySounds.on]. */
+    private suspend fun playCues(): Unit = coroutineScope {
+        val sounds = settings.sounds.stateIn(this)
+        val player = SurveySoundPlayer()
+        var before = recorder.state.value
+        try {
+            recorder.state.collect { now ->
+                val cue = surveyCue(before, now, sounds.value.everyPacket)
+                before = now
+                if (cue != null && sounds.value.on) player.play(cue)
+            }
+        } finally {
+            player.release()
         }
     }
 

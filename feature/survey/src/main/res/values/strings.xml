@@ -18,7 +18,7 @@
 <!-- English only, kept out of core:resources so upstream string changes never conflict with the fork. -->
 <resources>
     <string name="survey_title">Signal Survey</string>
-    <!-- The launcher shortcut's short label, under its icon on the home screen. -->
+    <!-- The launcher shortcut's short label, under its icon on the home screen, and the survey screen's title. -->
     <string name="survey_shortcut">Survey</string>
     <string name="survey_back">Back</string>
     <string name="survey_intro">Track which nodes are relaying packets to your radio.</string>
@@ -133,6 +133,18 @@
     <string name="survey_gps_unusable">Not good enough to place packets</string>
     <!-- %1$d and %2$d are SigSleuth's limits, in seconds and metres. -->
     <string name="survey_gps_skipped">SigSleuth skips packets heard now: it needs a fix at most %1$d s old and within %2$d m.</string>
+    <!-- The survey screen's gear, and the title of the screen it opens. -->
+    <string name="survey_settings">Survey settings</string>
+    <string name="survey_sounds_heading">Sounds</string>
+    <string name="survey_sounds">Sound cues</string>
+    <string name="survey_packet_blips">Blip for every packet</string>
+    <!-- Over the list of cues, each with a button that plays its sound. -->
+    <string name="survey_cues_heading">What each sound means</string>
+    <string name="survey_cue_added_to_map">An upload added squares to SigSleuth\'s map</string>
+    <string name="survey_cue_new_relay">A relay new to you</string>
+    <string name="survey_cue_direct">A node heard directly, or the first answer to a ping</string>
+    <string name="survey_cue_packet">Any other packet</string>
+    <string name="survey_cue_play">Play</string>
     <!-- The top bar's ⓘ and the title of what it opens: the key to the figures, colours and marks on the cards and relays. -->
     <string name="survey_legend">Legend</string>
     <string name="survey_legend_cells">Squares of SigSleuth\'s map, about 200 m wide.</string>

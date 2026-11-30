@@ -102,7 +102,18 @@ interface SurveySettings {
     val carMode: Flow<Boolean>
 
     suspend fun setCarMode(carMode: Boolean)
+
+    /** The survey's sound cues ([surveyCue]); the survey settings screen sets them. */
+    val sounds: Flow<SurveySounds>
+
+    suspend fun setSounds(sounds: SurveySounds)
 }
+
+/**
+ * Whether the survey plays its cues at all ([on]; off also silences the "No GPS fix" alert), and whether every packet
+ * gets a soft blip of its own ([everyPacket]).
+ */
+data class SurveySounds(val on: Boolean = true, val everyPacket: Boolean = false)
 
 @Single
 class DataStoreSurveySettings(context: Application) : SurveySettings {
@@ -145,6 +156,16 @@ class DataStoreSurveySettings(context: Application) : SurveySettings {
         store.edit { it[CAR_MODE] = carMode }
     }
 
+    override val sounds: Flow<SurveySounds> =
+        store.data.map { SurveySounds(on = it[SOUNDS] ?: true, everyPacket = it[PACKET_BLIPS] ?: false) }
+
+    override suspend fun setSounds(sounds: SurveySounds) {
+        store.edit {
+            it[SOUNDS] = sounds.on
+            it[PACKET_BLIPS] = sounds.everyPacket
+        }
+    }
+
     private companion object {
         val URL = stringPreferencesKey("url")
         val USER = stringPreferencesKey("user")
@@ -153,5 +174,7 @@ class DataStoreSurveySettings(context: Application) : SurveySettings {
 
         // Named when it only kept the screen on; car mode took the setting over with its choice.
         val CAR_MODE = booleanPreferencesKey("keep_screen_on")
+        val SOUNDS = booleanPreferencesKey("sounds")
+        val PACKET_BLIPS = booleanPreferencesKey("packet_blips")
     }
 }

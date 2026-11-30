@@ -49,6 +49,10 @@ class SurveyRelayNodesTest {
             override val carMode = MutableStateFlow(false)
 
             override suspend fun setCarMode(carMode: Boolean) = Unit
+
+            override val sounds = MutableStateFlow(SurveySounds())
+
+            override suspend fun setSounds(sounds: SurveySounds) = Unit
         }
     private var now = DIRECT_HISTORY.inWholeMilliseconds
     private val clock =

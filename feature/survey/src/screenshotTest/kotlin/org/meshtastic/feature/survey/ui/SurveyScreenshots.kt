@@ -39,6 +39,7 @@ import com.android.tools.screenshot.PreviewTest
 import org.meshtastic.core.common.ContextServices
 import org.meshtastic.core.ui.theme.AppTheme
 import org.meshtastic.feature.survey.R
+import org.meshtastic.feature.survey.SurveySounds
 
 /*
  * The survey screen from made-up data ([SurveyScenarios]), drawn without a phone. Make the pictures with
@@ -236,3 +237,10 @@ fun TooltipLegend() = SurveyFrame {
         }
     }
 }
+
+// ---- Settings ----
+
+@PreviewTest
+@SurveyPreviews
+@Composable
+fun Settings() = SurveyFrame { SurveySettingsContent(SurveySounds(), onNavigateUp = {}, onSounds = {}, onPlay = {}) }

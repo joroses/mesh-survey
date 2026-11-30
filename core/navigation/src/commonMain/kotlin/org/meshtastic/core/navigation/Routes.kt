@@ -258,4 +258,6 @@ sealed interface DiscoveryRoute : Route {
 @Serializable
 sealed interface SurveyRoute : Route {
     @Serializable data object Survey : SurveyRoute
+
+    @Serializable data object Settings : SurveyRoute
 }

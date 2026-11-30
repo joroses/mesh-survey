@@ -22,8 +22,17 @@ import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import org.meshtastic.core.navigation.SurveyRoute
 import org.meshtastic.feature.survey.ui.SurveyScreen
+import org.meshtastic.feature.survey.ui.SurveySettingsScreen
 
-/** Registers the signal survey screen. Only the Android app calls this; desktop has no survey. */
+/** Registers the signal survey's screens. Only the Android app calls this; desktop has no survey. */
 fun EntryProviderScope<NavKey>.surveyGraph(backStack: NavBackStack<NavKey>) {
-    entry<SurveyRoute.Survey> { SurveyScreen(onNavigateUp = dropUnlessResumed { backStack.removeLastOrNull() }) }
+    entry<SurveyRoute.Survey> {
+        SurveyScreen(
+            onNavigateUp = dropUnlessResumed { backStack.removeLastOrNull() },
+            onOpenSettings = dropUnlessResumed { backStack.add(SurveyRoute.Settings) },
+        )
+    }
+    entry<SurveyRoute.Settings> {
+        SurveySettingsScreen(onNavigateUp = dropUnlessResumed { backStack.removeLastOrNull() })
+    }
 }

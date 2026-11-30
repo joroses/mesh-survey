@@ -76,6 +76,10 @@ class SurveyUploaderTest {
             override val carMode = MutableStateFlow(false)
 
             override suspend fun setCarMode(carMode: Boolean) = Unit
+
+            override val sounds = MutableStateFlow(SurveySounds())
+
+            override suspend fun setSounds(sounds: SurveySounds) = Unit
         }
     private val clock =
         object : SurveyClock {

@@ -25,6 +25,10 @@ What a survey records, from a privacy point of view, and how to install the app:
 
 A session counts the map cells where it had a fix, the relay bytes it heard and the nodes it heard directly. **New to you** counts cells: those no earlier session on this phone, on the same network, covered, and those where a relay or a direct node was heard for the first time. **Added to the map** is the cells SigSleuth's replies call new on its map. The **Surveyed so far** card, under the Upload card, adds up the cells new to you, the nodes any session heard directly and the cells added to the map. Deleting a session passes its "new to you" on to later sessions that had the same things; what it added to the map still counts.
 
+## Sounds
+
+While recording, the phone plays short cues at media volume, so a surveyor who isn't looking still hears what happens: a rising chime when an upload reply adds cells to SigSleuth's map (at most once an upload), two notes for a relay byte no earlier session on the network heard, a light blip for a node heard directly or a ping's first answer (later answers stay quiet), and, if switched on, a softer blip for any other packet. When several happen at once only the first in that order plays. The gear in the survey screen's top bar opens its settings: **Sound cues** turns them all off, the "No GPS fix" alert's sound too, and each cue can be played there to learn it. The sounds are made in code, not shipped as files.
+
 ## Relay guesses
 
 A packet carries only the last byte of the node that relayed it, so several nodes can share a byte. The recording card names the likely relay anyway:
@@ -63,6 +67,7 @@ Compared with Settings → "Export all packets", it has the phone's own GPS fix 
 | `SurveyRecorder.kt` | Sessions: start, stop, radio away, settings changes |
 | `SurveyService.kt` | The foreground service (type `location`) and its notification |
 | `SurveyGpsAlert.kt` | When to sound the "No GPS fix" notification |
+| `SurveyCue.kt`, `SurveySoundPlayer.kt` | Which sound cue a change calls for, and the cues' sounds |
 | `SurveyLocation.kt` | The one-second GPS request |
 | `SurveyDatabase.kt` | Room database `signal_survey.db` and its migrations |
 | `SurveyNewToYou.kt` | "New to you", and recounting it after a delete |
@@ -73,6 +78,7 @@ Compared with Settings → "Export all packets", it has the phone's own GPS fix 
 | `SurveyCsv.kt` | CSV export |
 | `SurveySettings.kt` | Server address, password and switches |
 | `ui/SurveyScreen.kt`, `ui/SurveyViewModel.kt` | The screen |
+| `ui/SurveySettingsScreen.kt`, `ui/SurveySettingsViewModel.kt` | The settings screen behind the gear: sounds |
 | `SurveyLaunch.kt`, `SurveyTileService.kt` | The launcher shortcut, the Quick Settings tile, and the link to the screen they open |
 
 Some rules copy SigSleuth's and must change with it: the fix limits behind the GPS warning (10 s, 100 m), the map cells (zoom 17 tiles), the quiet squares (zoom 15) and when two sessions are on the same network (same spreading factor and bandwidth, frequencies within half a bandwidth).
@@ -103,7 +109,7 @@ Keep these edits small; a rebase onto upstream has to carry them.
 | `androidApp/build.gradle.kts` | `implementation(projects.feature.survey)` |
 | `androidApp/.../di/AppKoinModule.kt` | `FeatureSurveyModule::class` |
 | `androidApp/.../ui/Main.kt` | `surveyGraph(backStack)` |
-| `core/navigation/.../Routes.kt`, `NavigationConfig.kt` | `SurveyRoute` and its serializer |
+| `core/navigation/.../Routes.kt`, `NavigationConfig.kt` | `SurveyRoute` (the screen and its settings) and its serializer |
 | `core/navigation/.../DeepLinkRouter.kt`, `DeepLinkRouterTest.kt` | `settings/survey` opens `SurveyRoute.Survey` |
 | `core/repository/.../SurveyPacketTap.kt` | new: the hook's interface and its shared instance |
 | `core/data/.../manager/SurveyPacketTapImpl.kt` | new: Koin's binding, forwarding to the shared instance |

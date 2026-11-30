@@ -200,6 +200,7 @@ import org.meshtastic.core.ui.icon.MyLocation
 import org.meshtastic.core.ui.icon.PlayArrow
 import org.meshtastic.core.ui.icon.Route
 import org.meshtastic.core.ui.icon.Rssi
+import org.meshtastic.core.ui.icon.Settings
 import org.meshtastic.core.ui.icon.Verified
 import org.meshtastic.core.ui.icon.Visibility
 import org.meshtastic.core.ui.icon.VisibilityOff
@@ -263,6 +264,7 @@ internal data class SurveyUi(
 @Suppress("LongParameterList")
 internal class SurveyActions(
     val onNavigateUp: () -> Unit = {},
+    val onOpenSettings: () -> Unit = {},
     val onStart: () -> Unit = {},
     val onStop: () -> Unit = {},
     val onPing: () -> Unit = {},
@@ -291,6 +293,7 @@ internal val LocalSurveySnapshot = staticCompositionLocalOf<SurveySnapshot?> { n
 @Composable
 fun SurveyScreen(
     onNavigateUp: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SurveyViewModel = koinViewModel(),
 ) {
@@ -338,9 +341,10 @@ fun SurveyScreen(
             if (uri != null && sessionId != null) viewModel.export(sessionId, uri)
         }
     val actions =
-        remember(viewModel, onNavigateUp) {
+        remember(viewModel, onNavigateUp, onOpenSettings) {
             SurveyActions(
                 onNavigateUp = onNavigateUp,
+                onOpenSettings = onOpenSettings,
                 onStart = requestStart,
                 onStop = viewModel::stop,
                 onPing = viewModel::ping,
@@ -399,7 +403,9 @@ internal fun SurveyContent(ui: SurveyUi, actions: SurveyActions, modifier: Modif
         modifier = modifier,
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.survey_title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = {
+                    Text(stringResource(R.string.survey_shortcut), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                },
                 navigationIcon = {
                     IconButton(onClick = actions.onNavigateUp) {
                         Icon(MeshtasticIcons.ArrowBack, contentDescription = stringResource(R.string.survey_back))
@@ -407,6 +413,9 @@ internal fun SurveyContent(ui: SurveyUi, actions: SurveyActions, modifier: Modif
                 },
                 actions = {
                     LegendButton(website = serverUrl, telegram = ui.telegramUrl)
+                    IconButton(onClick = actions.onOpenSettings) {
+                        Icon(MeshtasticIcons.Settings, contentDescription = stringResource(R.string.survey_settings))
+                    }
                     CarModeChip(ui.carMode, actions.onCarMode)
                 },
             )
@@ -1477,20 +1486,12 @@ private val LEGEND_MIN_HEIGHT = 80.dp
 @Composable
 internal fun Legend(modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    val noteStyle = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
     val unsure = ImageVector.vectorResource(R.drawable.survey_ic_help)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         LegendEntry(R.string.survey_legend_cells) { FigureLabel(Figure.CELLS) }
         LegendEntry(R.string.survey_legend_direct) { FigureLabel(Figure.DIRECT) }
-        LegendEntry(R.string.survey_legend_new) {
-            Text(stringResource(R.string.survey_stat_new, 1), style = noteStyle, color = colors.StatusGreen)
-        }
-        LegendEntry(R.string.survey_legend_added) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                Icon(Figure.MAP.icon(), null, Modifier.size(FIGURE_ICON_SIZE), tint = colors.StatusSky)
-                Text(stringResource(R.string.survey_stat_added, 1), style = noteStyle, color = colors.StatusSky)
-            }
-        }
+        LegendEntry(R.string.survey_legend_new) { NewMark() }
+        LegendEntry(R.string.survey_legend_added) { AddedMark() }
         MarginScale()
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             FigureLabel(Figure.RELAYS)
@@ -1501,6 +1502,30 @@ internal fun Legend(modifier: Modifier = Modifier) {
         }
     }
 }
+
+/** The green "+1 new" of what is new to this phone, as the legend and the sound settings show it. */
+@Composable
+internal fun NewMark() {
+    Text(
+        stringResource(R.string.survey_stat_new, 1),
+        style = markStyle(),
+        color = MaterialTheme.colorScheme.StatusGreen,
+    )
+}
+
+/** The blue "1 added to map" of SigSleuth's map, with its icon, as the legend and the sound settings show it. */
+@Composable
+internal fun AddedMark() {
+    val sky = MaterialTheme.colorScheme.StatusSky
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Icon(Figure.MAP.icon(), null, Modifier.size(FIGURE_ICON_SIZE), tint = sky)
+        Text(stringResource(R.string.survey_stat_added, 1), style = markStyle(), color = sky)
+    }
+}
+
+@Composable
+@ReadOnlyComposable
+private fun markStyle() = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
 
 /** The legend's links: the upload server's site, by its host, and its Telegram group. */
 @Composable
