@@ -270,6 +270,29 @@ data class SurveySessionSummary(
     @ColumnInfo(name = "relay_count") val relayCount: Int = 0,
 )
 
+/** One session as the map overlay reads it, keyed by SQLite's `rowid` so it needs no schema change. */
+data class MapSurveySession(
+    val mapId: Long,
+    val id: String,
+    val startedAt: Long,
+    val endedAt: Long?,
+    val modemPreset: String?,
+    val spreadingFactor: Int,
+    val sampleCount: Int,
+)
+
+/** One mappable measurement as the map overlay reads it. */
+data class MapSurveySample(
+    val timeMillis: Long,
+    val latitude: Double,
+    val longitude: Double,
+    val accuracyM: Float?,
+    val senderNodeId: Long,
+    val rssi: Int,
+    val snr: Float?,
+    val direct: Boolean,
+)
+
 /** One sender's latest direct reception in a cell; a fixless reception has two null cell coordinates. */
 data class DirectPlace(val nodeId: Long, val lastDirectMs: Long, val latitudeCell: Int?, val longitudeCell: Int?) {
     fun toDirectSender(): DirectSender {
@@ -346,6 +369,17 @@ private const val SUMMARY =
         "COUNT(DISTINCT m.relay_byte) AS relay_count " +
         "FROM survey_session s LEFT JOIN survey_measurement m ON m.session_id = s.id"
 
+/** Measurements with a valid SigSleuth cell, coordinates and RSSI, which can be drawn on the map. */
+private const val MAPPABLE =
+    "m.cell_x IS NOT NULL AND m.latitude IS NOT NULL AND m.longitude IS NOT NULL AND m.rx_rssi IS NOT NULL"
+
+private const val MAP_SAMPLES =
+    "SELECT m.heard_at_ms AS timeMillis, m.latitude, m.longitude, m.accuracy_m AS accuracyM, " +
+        "m.sender_node_id AS senderNodeId, m.rx_rssi AS rssi, m.rx_snr AS snr, " +
+        "COALESCE($IS_DIRECT, 0) AS direct " +
+        "FROM survey_measurement m JOIN survey_session s ON s.id = m.session_id " +
+        "WHERE s.rowid = :mapId AND $MAPPABLE ORDER BY m.seq"
+
 @Dao
 @Suppress("TooManyFunctions") // One query per need; they are all small.
 interface SurveyDao {
@@ -380,6 +414,33 @@ interface SurveyDao {
      * the end); until then the recorder has the live count.
      */
     fun sessions(): Flow<List<SurveySessionSummary>> = sessionRows().map { summaries() }
+
+    @Query(
+        "SELECT s.rowid AS mapId, s.id, s.started_at AS startedAt, s.ended_at AS endedAt, " +
+            "s.modem_preset AS modemPreset, s.spreading_factor AS spreadingFactor, " +
+            "COUNT(CASE WHEN $MAPPABLE THEN 1 END) AS sampleCount " +
+            "FROM survey_session s LEFT JOIN survey_measurement m ON m.session_id = s.id " +
+            "GROUP BY s.id ORDER BY s.started_at DESC",
+    )
+    suspend fun mapSessionSummaries(): List<MapSurveySession>
+
+    /**
+     * Sessions for the map overlay, newest first, keyed by SQLite `rowid`. Follows the session table only, as
+     * [sessions] does, so a recording session's live sample count comes from the recorder.
+     */
+    fun mapSessions(): Flow<List<MapSurveySession>> = sessionRows().map { mapSessionSummaries() }
+
+    @Query("SELECT rowid FROM survey_session WHERE id = :sessionId")
+    suspend fun mapIdOf(sessionId: String): Long?
+
+    @Query("SELECT id FROM survey_session WHERE rowid = :mapId")
+    suspend fun sessionIdOf(mapId: Long): String?
+
+    @Query(MAP_SAMPLES)
+    fun mapSamples(mapId: Long): Flow<List<MapSurveySample>>
+
+    @Query(MAP_SAMPLES)
+    suspend fun mapSamplesOnce(mapId: Long): List<MapSurveySample>
 
     /** Allowed sessions with measurements, or once ended quiet squares, that SigSleuth does not have yet. */
     @Query(

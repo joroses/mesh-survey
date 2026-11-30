@@ -25,6 +25,8 @@ internal class FakeSurveyDao : SurveyDao {
     val relayLists = mutableSetOf<SessionRelay>()
     val directLists = mutableSetOf<SessionDirect>()
     val quiet = mutableListOf<SurveyQuiet>()
+    private val mapIds = mutableMapOf<String, Long>()
+    private var nextMapId = 1L
 
     private fun updateSession(id: String, change: (SurveySession) -> SurveySession) {
         sessions.replaceAll { if (it.id == id) change(it) else it }
@@ -43,6 +45,7 @@ internal class FakeSurveyDao : SurveyDao {
 
     override suspend fun insertSession(session: SurveySession) {
         sessions += session
+        mapIds[session.id] = nextMapId++
     }
 
     /** Makes [insertMeasurement] fail as a full disk would. */
@@ -63,6 +66,50 @@ internal class FakeSurveyDao : SurveyDao {
     }
 
     override fun sessionRows() = MutableStateFlow(sessions.toList())
+
+    private fun SurveyMeasurement.isMappable() =
+        cellX != null && latitude != null && longitude != null && rxRssi != null
+
+    override suspend fun mapSessionSummaries() = sessions
+        .sortedByDescending { it.startedAt }
+        .map { session ->
+            MapSurveySession(
+                mapId = mapIds.getValue(session.id),
+                id = session.id,
+                startedAt = session.startedAt,
+                endedAt = session.endedAt,
+                modemPreset = session.modemPreset,
+                spreadingFactor = session.spreadingFactor,
+                sampleCount = measurements.count { it.sessionId == session.id && it.isMappable() },
+            )
+        }
+
+    override suspend fun mapIdOf(sessionId: String) = mapIds[sessionId]
+
+    override suspend fun sessionIdOf(mapId: Long) = mapIds.entries.firstOrNull { it.value == mapId }?.key
+
+    override fun mapSamples(mapId: Long) = MutableStateFlow(mappableFor(mapId))
+
+    override suspend fun mapSamplesOnce(mapId: Long) = mappableFor(mapId)
+
+    private fun mappableFor(mapId: Long): List<MapSurveySample> {
+        val sessionId = mapIds.entries.firstOrNull { it.value == mapId }?.key ?: return emptyList()
+        return measurements
+            .filter { it.sessionId == sessionId && it.isMappable() }
+            .sortedBy { it.seq }
+            .map { row ->
+                MapSurveySample(
+                    timeMillis = row.heardAtMs,
+                    latitude = row.latitude!!,
+                    longitude = row.longitude!!,
+                    accuracyM = row.accuracyM,
+                    senderNodeId = row.senderNodeId,
+                    rssi = row.rxRssi!!,
+                    snr = row.rxSnr,
+                    direct = row.isDirect(),
+                )
+            }
+    }
 
     override suspend fun sessionsToUpload() = summaries()
         .filter { (session, _, _, lastSeq) ->
@@ -316,6 +363,7 @@ internal class FakeSurveyDao : SurveyDao {
 
     override suspend fun deleteSessionRow(sessionId: String) {
         sessions.removeAll { it.id == sessionId }
+        mapIds.remove(sessionId)
     }
 
     override suspend fun session(sessionId: String) = sessions.firstOrNull { it.id == sessionId }

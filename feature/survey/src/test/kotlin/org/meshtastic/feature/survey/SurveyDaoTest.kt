@@ -561,4 +561,117 @@ class SurveyDaoTest {
         dao.resetUploads()
         assertNull(dao.deleted().first())
     }
+
+    @Test
+    fun `map queries key sessions by rowid and keep only mappable rows with direct flags`() = runTest {
+        dao.insertSession(session("older", startedAt = 10))
+        dao.insertSession(session("empty", startedAt = 20))
+        dao.endSession("older", SurveyStatus.STOPPED, endedAt = 50)
+
+        val olderMapId = requireNotNull(dao.mapIdOf("older"))
+        val emptyMapId = requireNotNull(dao.mapIdOf("empty"))
+        assertEquals("older", dao.sessionIdOf(olderMapId))
+        assertEquals("empty", dao.sessionIdOf(emptyMapId))
+        assertNull(dao.mapIdOf("missing"))
+        assertNull(dao.sessionIdOf(olderMapId + emptyMapId + 99))
+
+        // Direct sender (0x02 matches relay byte 0x02, hop_start == hop_limit).
+        dao.insertMeasurement(
+            measurement(
+                "older",
+                heardAt = 1,
+                sender = 0x1002,
+                relayByte = 0x02,
+                latitude = 52.0,
+                rssi = -80,
+                snr = 5.5f,
+            )
+                .copy(cellX = 1, cellY = 2, accuracyM = 4.5f),
+        )
+        // Direct sender whose low byte is 0x00, which firmware encodes as 0xFF.
+        dao.insertMeasurement(
+            measurement(
+                "older",
+                heardAt = 2,
+                sender = 0x1000,
+                relayByte = 0xFF,
+                latitude = 52.1,
+                rssi = -90,
+                snr = null,
+            )
+                .copy(cellX = 1, cellY = 2),
+        )
+        // Relayed packet (different hop_limit) and unknown relay byte (null): both direct = false.
+        dao.insertMeasurement(
+            measurement(
+                "older",
+                heardAt = 3,
+                sender = 0x1002,
+                hopStart = 3,
+                hopLimit = 2,
+                relayByte = 0x02,
+                latitude = 52.2,
+                rssi = -100,
+                snr = -2.0f,
+            )
+                .copy(cellX = 1, cellY = 3),
+        )
+        dao.insertMeasurement(
+            measurement("older", heardAt = 4, sender = 0x1003, relayByte = null, latitude = 52.3, rssi = -105)
+                .copy(cellX = 1, cellY = 3),
+        )
+        // Excluded rows: no cell (stale/inaccurate fix), no position, and no RSSI.
+        dao.insertMeasurement(
+            measurement("older", heardAt = 5, sender = 0x1004, relayByte = 0x04, latitude = 52.4, rssi = -85),
+        )
+        dao.insertMeasurement(
+            measurement("older", heardAt = 6, sender = 0x1004, relayByte = 0x04, latitude = null, rssi = -85)
+                .copy(cellX = 1, cellY = 4),
+        )
+        dao.insertMeasurement(
+            measurement("older", heardAt = 7, sender = 0x1004, relayByte = 0x04, latitude = 52.5, rssi = null)
+                .copy(cellX = 1, cellY = 4),
+        )
+
+        val mapSessions = dao.mapSessions().first()
+        assertEquals(
+            listOf(
+                MapSurveySession(
+                    emptyMapId,
+                    "empty",
+                    20,
+                    endedAt = null,
+                    "LONG_FAST",
+                    spreadingFactor = 11,
+                    sampleCount = 0,
+                ),
+                MapSurveySession(
+                    olderMapId,
+                    "older",
+                    10,
+                    endedAt = 50,
+                    "LONG_FAST",
+                    spreadingFactor = 11,
+                    sampleCount = 4,
+                ),
+            ),
+            mapSessions,
+        )
+
+        val expectedSamples =
+            listOf(
+                MapSurveySample(1, 52.0, 2.0, 4.5f, 0x1002, -80, 5.5f, direct = true),
+                MapSurveySample(2, 52.1, 2.0, null, 0x1000, -90, null, direct = true),
+                MapSurveySample(3, 52.2, 2.0, null, 0x1002, -100, -2.0f, direct = false),
+                MapSurveySample(4, 52.3, 2.0, null, 0x1003, -105, null, direct = false),
+            )
+        assertEquals(expectedSamples, dao.mapSamples(olderMapId).first())
+        assertEquals(expectedSamples, dao.mapSamplesOnce(olderMapId))
+        assertEquals(emptyList(), dao.mapSamplesOnce(emptyMapId))
+
+        dao.deleteSession("older")
+        assertNull(dao.mapIdOf("older"))
+        assertNull(dao.sessionIdOf(olderMapId))
+        assertEquals(emptyList(), dao.mapSamplesOnce(olderMapId))
+    }
 }
