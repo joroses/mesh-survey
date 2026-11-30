@@ -123,8 +123,9 @@ Keep these edits small; a rebase onto upstream has to carry them.
 | `core/service/.../ConversationShortcutPublisher.kt`, `ConversationShortcutPublisherTest.kt` | prunes only conversation shortcuts, so the survey's launcher shortcut stays |
 | `feature/settings/.../radio/RadioConfig.kt` | the Settings entry, behind `showSignalSurvey` |
 | `feature/settings/src/androidMain/.../SettingsScreen.kt` | `showSignalSurvey = true` |
+| `feature/map/.../survey/SignalSurveySection.kt`, `SignalSurveyViewModel.kt` (and their tests) | Export all (one CSV of every session) and Show all / Hide all buttons above the sessions in the Map layers sheet |
 | `.github/workflows/reusable-check.yml` | the module's tests and coverage in the `shard-app` test shard |
-| `core/resources/.../values/strings.xml`, `values-ru/strings.xml`, `.skills/compose-ui/strings-index.txt` | `signal_survey` (the entry's title) and `signal_survey_description` (notes that uploads follow Signal Survey settings) |
+| `core/resources/.../values/strings.xml`, `values-ru/strings.xml`, `.skills/compose-ui/strings-index.txt` | `signal_survey` (the entry's title), `signal_survey_description` (notes that uploads follow Signal Survey settings), and `signal_survey_export_all`, `signal_survey_show_all`, `signal_survey_hide_all` (English only) |
 
 The fork's own name and identity, kept out of the Meshtastic trademark (see `CONTRIBUTING.md` → Forks and rebrands):
 

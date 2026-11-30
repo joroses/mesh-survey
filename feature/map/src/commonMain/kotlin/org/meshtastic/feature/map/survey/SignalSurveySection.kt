@@ -68,12 +68,15 @@ import org.meshtastic.core.resources.show_layer
 import org.meshtastic.core.resources.signal_survey_delete_confirm
 import org.meshtastic.core.resources.signal_survey_description
 import org.meshtastic.core.resources.signal_survey_export
+import org.meshtastic.core.resources.signal_survey_export_all
 import org.meshtastic.core.resources.signal_survey_heatmap
+import org.meshtastic.core.resources.signal_survey_hide_all
 import org.meshtastic.core.resources.signal_survey_location_off
 import org.meshtastic.core.resources.signal_survey_location_permission
 import org.meshtastic.core.resources.signal_survey_no_fix
 import org.meshtastic.core.resources.signal_survey_readings
 import org.meshtastic.core.resources.signal_survey_record
+import org.meshtastic.core.resources.signal_survey_show_all
 import org.meshtastic.core.resources.signal_survey_title
 import org.meshtastic.core.ui.component.Quality
 import org.meshtastic.core.ui.icon.Delete
@@ -90,7 +93,10 @@ internal const val SIGNAL_SURVEY_SWITCH_TAG = "signal_survey_switch"
 internal const val SIGNAL_SURVEY_CONFIRM_DELETE_TAG = "signal_survey_confirm_delete"
 internal const val SIGNAL_SURVEY_FIX_TAG = "signal_survey_fix"
 internal const val SIGNAL_SURVEY_HEATMAP_TAG = "signal_survey_heatmap"
+internal const val SIGNAL_SURVEY_ALL_VISIBLE_TAG = "signal_survey_all_visible"
+internal const val SIGNAL_SURVEY_EXPORT_ALL_TAG = "signal_survey_export_all"
 private const val SURVEY_FILE_NAME = "signal_survey.csv"
+private const val ALL_SURVEYS_FILE_NAME = "signal_survey_all.csv"
 private const val CSV_MIME_TYPE = "text/csv"
 
 /** The signal survey controls and session history, for a map's layers sheet. */
@@ -99,12 +105,17 @@ fun SignalSurveySection(modifier: Modifier = Modifier, viewModel: SignalSurveyVi
     val state by viewModel.state.collectAsStateWithLifecycle()
     var exportSessionId by rememberSaveable { mutableStateOf<Long?>(null) }
     var exportStartedAt by rememberSaveable { mutableStateOf<Long?>(null) }
+    var exportAll by rememberSaveable { mutableStateOf(false) }
     val export =
         rememberFileExporter(
             content = {
                 val id = exportSessionId
                 val startedAt = exportStartedAt
-                if (id != null && startedAt != null) viewModel.csv(id, startedAt) else null
+                when {
+                    exportAll -> viewModel.csvAll()
+                    id != null && startedAt != null -> viewModel.csv(id, startedAt)
+                    else -> null
+                }
             },
         )
     val permission = rememberLocationPermissionState()
@@ -130,11 +141,17 @@ fun SignalSurveySection(modifier: Modifier = Modifier, viewModel: SignalSurveyVi
                 if (blocker == SignalSurveyBlocker.LOCATION_OFF) openLocationSettings() else askForLocation()
             },
             onVisibleChange = viewModel::setVisible,
+            onAllVisibleChange = viewModel::setAllVisible,
             onExport = { sessionId ->
+                exportAll = false
                 exportSessionId = sessionId
                 exportStartedAt =
                     state.sessions.firstOrNull { it.session.id == sessionId }?.session?.startedAtMillis
                 export(SURVEY_FILE_NAME, CSV_MIME_TYPE)
+            },
+            onExportAll = {
+                exportAll = true
+                export(ALL_SURVEYS_FILE_NAME, CSV_MIME_TYPE)
             },
             onDelete = viewModel::delete,
             onHeatmapChange = viewModel::setHeatmap,
@@ -148,7 +165,9 @@ internal class SignalSurveyActions(
     val onRecordingChange: (Boolean) -> Unit = {},
     val onFixBlocker: (SignalSurveyBlocker) -> Unit = {},
     val onVisibleChange: (sessionId: Long, visible: Boolean) -> Unit = { _, _ -> },
+    val onAllVisibleChange: (visible: Boolean) -> Unit = {},
     val onExport: (sessionId: Long) -> Unit = {},
+    val onExportAll: () -> Unit = {},
     val onDelete: (sessionId: Long) -> Unit = {},
     val onHeatmapChange: (Boolean) -> Unit = {},
 )
@@ -201,6 +220,9 @@ internal fun SignalSurveyContent(
                 Text(label)
             }
         }
+        if (state.sessions.size > 1) {
+            AllSessionsRow(state.sessions, actions, Modifier.align(Alignment.End))
+        }
         // Not lazy, like the layer list above it: this sits inside the sheet's single scroll container.
         state.sessions.forEach { item ->
             key(item.session.id) {
@@ -221,6 +243,32 @@ internal fun SignalSurveyContent(
             },
             onDismiss = { deleteSessionId = null },
         )
+    }
+}
+
+/** Every session at once: one CSV of them all, and show them all, or hide them all once all show. */
+@Composable
+private fun AllSessionsRow(
+    sessions: List<SurveySessionUi>,
+    actions: SignalSurveyActions,
+    modifier: Modifier = Modifier,
+) {
+    val allVisible = sessions.all { it.visible }
+    val visibilityLabel = if (allVisible) Res.string.signal_survey_hide_all else Res.string.signal_survey_show_all
+    Row(modifier = modifier.padding(end = 8.dp)) {
+        TextButton(
+            modifier = Modifier.testTag(SIGNAL_SURVEY_EXPORT_ALL_TAG),
+            onClick = actions.onExportAll,
+            enabled = sessions.any { it.session.readingCount > 0 },
+        ) {
+            Text(stringResource(Res.string.signal_survey_export_all))
+        }
+        TextButton(
+            modifier = Modifier.testTag(SIGNAL_SURVEY_ALL_VISIBLE_TAG),
+            onClick = { actions.onAllVisibleChange(!allVisible) },
+        ) {
+            Text(stringResource(visibilityLabel))
+        }
     }
 }
 

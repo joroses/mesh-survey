@@ -16,6 +16,9 @@
  */
 package org.meshtastic.feature.map.survey
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -213,6 +216,45 @@ class SignalSurveyContentTest {
         onNodeWithText("Heard directly here").assertIsDisplayed()
         onNodeWithText("DEEP").assertIsDisplayed()
         onNodeWithText("2 more heard directly share no position").assertIsDisplayed()
+    }
+
+    @Test
+    fun `show all shows every session until all show, then hide all hides them`() = runComposeUiTest {
+        val asked = mutableListOf<Boolean>()
+        val actions = SignalSurveyActions(onAllVisibleChange = { asked += it })
+        var state by
+            mutableStateOf(SignalSurveyUiState(sessions = listOf(session(2, 5, visible = true), session(1, 7))))
+        setContent { SignalSurveyContent(state, actions) }
+
+        onNodeWithText("Hide all").assertDoesNotExist()
+        onNodeWithText("Show all").performClick()
+        state = state.copy(sessions = state.sessions.map { it.copy(visible = true) })
+        onNodeWithText("Show all").assertDoesNotExist()
+        onNodeWithText("Hide all").performClick()
+
+        assertEquals(listOf(true, false), asked)
+    }
+
+    @Test
+    fun `a single session has no buttons for all sessions`() = runComposeUiTest {
+        setContent { SignalSurveyContent(SignalSurveyUiState(sessions = listOf(session(1, 5))), SignalSurveyActions()) }
+
+        onNodeWithTag(SIGNAL_SURVEY_ALL_VISIBLE_TAG).assertDoesNotExist()
+        onNodeWithTag(SIGNAL_SURVEY_EXPORT_ALL_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `export all asks for one file, and only once a session has readings`() = runComposeUiTest {
+        var exports = 0
+        val actions = SignalSurveyActions(onExportAll = { exports++ })
+        var state by mutableStateOf(SignalSurveyUiState(sessions = listOf(session(2, 0), session(1, 0))))
+        setContent { SignalSurveyContent(state, actions) }
+
+        onNodeWithTag(SIGNAL_SURVEY_EXPORT_ALL_TAG).assertIsNotEnabled()
+        state = SignalSurveyUiState(sessions = listOf(session(2, 0), session(1, 7)))
+        onNodeWithTag(SIGNAL_SURVEY_EXPORT_ALL_TAG).assertIsEnabled().performClick()
+
+        assertEquals(1, exports)
     }
 
     private fun androidx.compose.ui.test.ComposeUiTest.onAllNodesWithTextCount(text: String, count: Int) {

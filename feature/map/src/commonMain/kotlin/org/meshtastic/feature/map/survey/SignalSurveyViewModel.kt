@@ -116,6 +116,26 @@ class SignalSurveyViewModel(
         visibility.sessionIds.update { if (visible) it + sessionId else it - sessionId }
     }
 
+    /** The CSV of every session in one file, oldest first; null when none has readings. */
+    suspend fun csvAll(): ByteArray? = repository.sessions
+        .first()
+        .sortedBy { it.startedAtMillis }
+        .flatMap { repository.samplesOnce(it.id) }
+        .takeIf { it.isNotEmpty() }
+        ?.toSurveyCsv()
+        ?.encodeToByteArray()
+
+    /** Shows every session on the map, or none. */
+    fun setAllVisible(visible: Boolean) {
+        if (!visible) {
+            visibility.sessionIds.value = emptySet()
+            return
+        }
+        viewModelScope.launch {
+            visibility.sessionIds.value = repository.sessions.first().mapTo(mutableSetOf()) { it.id }
+        }
+    }
+
     fun setHeatmap(heatmap: Boolean) {
         visibility.heatmap.value = heatmap
     }

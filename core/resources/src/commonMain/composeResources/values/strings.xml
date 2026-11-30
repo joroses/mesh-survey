@@ -2186,8 +2186,10 @@
     <string name="signal_survey_delete_confirm">Delete this session and its readings?</string>
     <string name="signal_survey_description">Listens only: logs the signal of each packet your radio hears, with your phone's location (or a network radio's own position), and draws it on the map. Uploads follow your Signal Survey settings.</string>
     <string name="signal_survey_export">Export CSV</string>
+    <string name="signal_survey_export_all">Export all</string>
     <string name="signal_survey_heard_directly">Heard directly here</string>
     <string name="signal_survey_heatmap">Show as heatmap</string>
+    <string name="signal_survey_hide_all">Hide all</string>
     <string name="signal_survey_hud_recording">Recording survey · %1$s</string>
     <string name="signal_survey_last_reading">Last reading %1$s</string>
     <string name="signal_survey_location_off">Turn on location to log readings</string>
@@ -2202,6 +2204,7 @@
         <item quantity="one">Heard %1$d node</item>
         <item quantity="other">Heard %1$d nodes</item>
     </plurals>
+    <string name="signal_survey_show_all">Show all</string>
     <string name="signal_survey_title">Signal survey</string>
     <plurals name="signal_survey_unplaced">
         <item quantity="one">%1$d more heard directly shares no position</item>

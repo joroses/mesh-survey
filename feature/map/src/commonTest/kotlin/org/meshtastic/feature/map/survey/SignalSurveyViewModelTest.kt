@@ -78,6 +78,21 @@ class SignalSurveyViewModelTest {
     }
 
     @Test
+    fun `show all puts every session on the map and hide all takes them all off`() = runTest {
+        survey.add(1)
+        survey.add(2)
+        survey.add(3)
+        visibility.sessionIds.value = setOf(2)
+        val viewModel = viewModel()
+
+        viewModel.setAllVisible(true)
+        assertEquals(setOf(1L, 2L, 3L), visibility.sessionIds.value)
+
+        viewModel.setAllVisible(false)
+        assertEquals(emptySet(), visibility.sessionIds.value)
+    }
+
+    @Test
     fun `the session being recorded shows on the map and grows as readings arrive`() = runTest {
         survey.add(7)
         val viewModel = viewModel()
@@ -276,6 +291,26 @@ class SignalSurveyViewModelTest {
         assertEquals(SURVEY_CSV_HEADER, lines.first())
         assertEquals(listOf(30.0, 30.1), lines.drop(1).map { it.split(",")[1].toDouble() })
         assertNull(viewModel.csv(2, startedAtMillis = 2))
+    }
+
+    @Test
+    fun `export all is one csv of every session, oldest first`() = runTest {
+        survey.add(2, reading(32.0))
+        survey.add(1, reading(31.0), reading(31.1))
+        survey.add(3)
+        val viewModel = viewModel()
+
+        val lines = viewModel.csvAll()?.decodeToString()?.trim()?.lines().orEmpty()
+
+        assertEquals(SURVEY_CSV_HEADER, lines.first())
+        assertEquals(listOf(31.0, 31.1, 32.0), lines.drop(1).map { it.split(",")[1].toDouble() })
+    }
+
+    @Test
+    fun `export all writes nothing when no session has readings`() = runTest {
+        survey.add(1)
+
+        assertNull(viewModel().csvAll())
     }
 
     @Test
