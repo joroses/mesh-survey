@@ -25,9 +25,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -207,6 +209,10 @@ class SurveyRecorder(
         @Volatile var mapped: MappedNodes?,
         /** Only the writer touches it. */
         val newToYou: NewToYou,
+        /** Reached over TCP, so it may be kilometres from the phone. */
+        val remote: Boolean,
+        /** The connected radio's own fixed or internal-GPS position, or null when it reports none. */
+        @Volatile var radioFix: SurveyRadioFix?,
     ) {
         val quiet = QuietSquares()
 
@@ -276,6 +282,10 @@ class SurveyRecorder(
         }
     }
 
+    /** True when connected to a TCP radio that reports its own position, so phone GPS is neither needed nor used. */
+    fun hasRemoteOwnPosition(): Boolean =
+        isRemoteRadioAddress(radio.getDeviceAddress()) && nodes.ourNodeInfo.value?.position?.toSurveyRadioFix() != null
+
     /** Starts a session; [upload] says whether it may go to SigSleuth ([SurveySession.upload]). */
     @Suppress("ReturnCount")
     suspend fun start(upload: Boolean = false): Boolean = lifecycle.withLock {
@@ -287,7 +297,9 @@ class SurveyRecorder(
             return fail(SurveyProblem.NO_RADIO)
         }
         val lora = currentLora() ?: return fail(SurveyProblem.NO_LORA_SETTINGS)
-        if (!location.isAvailable()) return fail(SurveyProblem.NO_LOCATION)
+        val remote = isRemoteRadioAddress(address)
+        val initialRadioFix = nodes.ourNodeInfo.value?.position?.toSurveyRadioFix()
+        if (!(remote && initialRadioFix != null) && !location.isAvailable()) return fail(SurveyProblem.NO_LOCATION)
         val session =
             SurveySession(
                 id = Uuid.random().toString(),
@@ -325,6 +337,8 @@ class SurveyRecorder(
                     hasCell = { cell -> dao.hasCell(session, cell) },
                     earlierKeys = { dao.earlierKeys(session) },
                 ),
+                remote = remote,
+                radioFix = initialRadioFix,
             )
         mutableState.value = SurveyState(session = session, neighbours = current.neighbours.all, mapped = mapped)
         writer = scope.launch { write(current) }
@@ -445,15 +459,20 @@ class SurveyRecorder(
             }
     }
 
+    private fun currentFix(current: Active): SurveyFix? =
+        effectiveFix(fix, current.radioFix, current.remote, clock.wallTimeMs(), clock.elapsedRealtimeMs())
+
     private fun record(current: Active, packet: MeshPacket) {
+        val wallTimeMs = clock.wallTimeMs()
+        val elapsedRealtimeMs = clock.elapsedRealtimeMs()
         val row =
             measurementOf(
                 packet,
                 current.surveyNode,
                 current.session.id,
-                clock.wallTimeMs(),
-                clock.elapsedRealtimeMs(),
-                fix,
+                wallTimeMs,
+                elapsedRealtimeMs,
+                effectiveFix(fix, current.radioFix, current.remote, wallTimeMs, elapsedRealtimeMs),
                 current.defaultKeyChannels,
             )
         if (row != null) {
@@ -599,6 +618,7 @@ class SurveyRecorder(
         var awaySinceMs: Long? = null
         var loraSettle: Job? = null
         launch { radioConfig.channelSetFlow.collect { current.defaultKeyChannels = defaultKeyChannels(it) } }
+        launch { watchRadioFix(current) }
         combine(
             service.connectionState,
             nodes.myNodeInfo,
@@ -669,13 +689,46 @@ class SurveyRecorder(
             }
     }
 
+    private suspend fun watchRadioFix(current: Active) {
+        nodes.ourNodeInfo
+            .map { it?.position?.toSurveyRadioFix() }
+            .distinctUntilChanged()
+            .collectLatest { ownFix ->
+                current.radioFix = ownFix
+                val usesRadioFix = current.remote && ownFix != null
+                if (current.remote && !mutableState.value.waitingForRadio) {
+                    if (usesRadioFix) {
+                        location.stop()
+                        fix = null
+                    } else {
+                        resumeGps()
+                    }
+                }
+                // A radio reports its position rarely, so the fix shown is worked out again each second, as GPS would
+                // send one: a fixed position stays current and a moving one goes stale when record() stops using it.
+                do {
+                    mutableState.update { if (it.waitingForRadio) it else it.copy(fix = currentFix(current)) }
+                    if (usesRadioFix) delay(RADIO_FIX_REFRESH)
+                } while (usesRadioFix)
+            }
+    }
+
     private fun resumeGps() {
         mutableState.update { it.copy(waitingForRadio = false) }
+        val current = active
+        if (current != null && current.remote && current.radioFix != null) {
+            location.stop()
+            fix = null
+            mutableState.update { it.copy(fix = currentFix(current)) }
+            return
+        }
         val started = safeCatching {
             location.start { newFix ->
                 fix = newFix
-                active?.let { current -> quietFix(current, newFix) }
-                mutableState.update { it.copy(fix = newFix) }
+                active?.let { running ->
+                    quietFix(running, newFix)
+                    mutableState.update { it.copy(fix = currentFix(running)) }
+                } ?: mutableState.update { it.copy(fix = newFix) }
             }
         }
         // Location turned off or revoked mid-session: keep recording, the rows just carry no position.
@@ -711,6 +764,9 @@ class SurveyRecorder(
          * RTC-less radio are not placed at the current location.
          */
         val CONNECT_SETTLE = 15.seconds
+
+        /** How often the fix shown is worked out again while a remote radio's own position places readings. */
+        val RADIO_FIX_REFRESH = 1.seconds
 
         /** How often a recording session checks whether SigSleuth's relay node list needs fetching. */
         val RELAY_NODES_RETRY = 10.minutes

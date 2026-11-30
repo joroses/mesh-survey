@@ -1,6 +1,6 @@
 # Mesh Survey
 
-Mesh Survey is a modified fork of [Meshtastic-Android](https://github.com/meshtastic/Meshtastic-Android) that works with Meshtastic® nodes. It adds a **signal survey**: while a survey runs, the app records every LoRa packet the connected node hears, with the phone's GPS position, and can export each session as CSV or upload it to a [SigSleuth](https://github.com/joroses/sigsleuth) server. See [`feature/survey/README.md`](feature/survey/README.md) for how it works and which upstream files it changes.
+Mesh Survey is a modified fork of [Meshtastic-Android](https://github.com/meshtastic/Meshtastic-Android) that works with Meshtastic® nodes. It adds a **signal survey**: while a survey runs, the app records every LoRa packet the connected node hears, with the phone's GPS position (or the node's own, for a node connected over the network), and can export each session as CSV or upload it to a [SigSleuth](https://github.com/joroses/sigsleuth) server. See [`feature/survey/README.md`](feature/survey/README.md) for how it works and which upstream files it changes.
 
 <p align="center">
   <img src="feature/survey/docs/survey-recording.jpg" alt="A survey recording: GPS, upload and elapsed time; relays, cells and direct senders with what is new to you and what SigSleuth's map gained; the last packet's relay, SNR and RSSI; a Stop button; and the relays heard so far" width="300"/>
@@ -16,10 +16,10 @@ Mesh Survey is a modified fork of [Meshtastic-Android](https://github.com/meshta
 
 A signal survey is a record of where you were and when. Read this before you start one.
 
-**What is recorded.** Nothing is recorded until you start a survey: Start in Settings → Advanced → Signal Survey, or the Signal Survey tile in Quick Settings, which opens that screen and starts it. While a survey runs, the app reads the phone's GPS once a second and, for every LoRa packet your node hears, saves a row in a database on the phone. Each row holds:
+**What is recorded.** Nothing is recorded until you start a survey: Start in Settings → Advanced → Signal Survey, or the Signal Survey tile in Quick Settings, which opens that screen and starts it. While a survey runs, the app reads the phone's GPS once a second and, for every LoRa packet your node hears, saves a row in a database on the phone. A node connected over the network (TCP) that reports its own position, set by hand or from its GPS, is placed there instead, and the phone's GPS stays off. Each row holds:
 
 - the time to the millisecond
-- your position: latitude, longitude, the fix's accuracy and age
+- your position, or the network node's: latitude, longitude, the fix's accuracy and age. A network node's position is saved and uploaded exactly as the node knows it, even where its channels share it less precisely.
 - the signal: SNR, RSSI, hop counts and relay byte
 - the sender's OK to MQTT bit and whether the channel uses the default key, when the node could decode the packet
 - the packet's sender node, recipient node and packet ID. These are other people's node numbers.
@@ -73,7 +73,7 @@ Install the newer APK over the old one, the same way: your sessions and settings
 
 ### Before a long survey
 
-- Allow **precise** location. With approximate location only, a survey won't start.
+- Allow **precise** location. With approximate location only, a survey won't start, unless the node is connected over the network and reports its own position.
 - Allow notifications, so the survey's ongoing notification and its Stop button show.
 - Phones that kill background apps can stop a survey while the screen is off. Under Settings → Apps → Mesh Survey → Battery, choose **Unrestricted**.
 - Leaving the survey running for a long time can drain your battery quite fast. Remember to stop it!

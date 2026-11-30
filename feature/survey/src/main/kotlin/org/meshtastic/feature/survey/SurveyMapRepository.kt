@@ -113,7 +113,15 @@ class SurveyMapRepository(
                     else ->
                         flow {
                             while (true) {
-                                emit(blockerFor(state, pending, connection, location.status()))
+                                emit(
+                                    blockerFor(
+                                        state,
+                                        pending,
+                                        connection,
+                                        location.status(),
+                                        recorder.hasRemoteOwnPosition(),
+                                    ),
+                                )
                                 delay(retryInterval)
                             }
                         }
@@ -197,7 +205,7 @@ class SurveyMapRepository(
         while (pendingStart.value && recorder.state.value.session == null) {
             if (
                 service.connectionState.value == ConnectionState.Connected &&
-                location.status() == SurveyLocationStatus.READY
+                (location.status() == SurveyLocationStatus.READY || recorder.hasRemoteOwnPosition())
             ) {
                 serviceAsked = true
                 starter.start()
@@ -222,18 +230,22 @@ internal fun blockerFor(
     pendingStart: Boolean,
     connection: ConnectionState,
     locationStatus: SurveyLocationStatus,
+    remoteHasOwnPosition: Boolean = false,
 ): SignalSurveyBlocker? = when {
     state.session == null && !pendingStart -> null
 
     state.session == null ->
         when {
             connection != ConnectionState.Connected -> SignalSurveyBlocker.NOT_CONNECTED
+            remoteHasOwnPosition -> null
             locationStatus == SurveyLocationStatus.NO_PERMISSION -> SignalSurveyBlocker.LOCATION_PERMISSION
             locationStatus == SurveyLocationStatus.PROVIDER_OFF -> SignalSurveyBlocker.LOCATION_OFF
             else -> null
         }
 
     state.waitingForRadio -> SignalSurveyBlocker.NOT_CONNECTED
+
+    state.fix == null && remoteHasOwnPosition -> SignalSurveyBlocker.NO_FIX
 
     state.fix == null || state.problem == SurveyProblem.NO_LOCATION ->
         when (locationStatus) {

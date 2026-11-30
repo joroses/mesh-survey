@@ -22,6 +22,7 @@ import org.meshtastic.proto.ChannelSettings
 import org.meshtastic.proto.Data
 import org.meshtastic.proto.MeshPacket
 import org.meshtastic.proto.PortNum
+import org.meshtastic.proto.Position
 import org.meshtastic.proto.RouteDiscovery
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -326,5 +327,112 @@ class SurveyCaptureTest {
         assertEquals(PortNum.TRACEROUTE_APP, ping.decoded?.portnum)
         assertTrue(ping.decoded?.want_response == true)
         assertEquals(0, ping.decoded?.payload?.size) // An empty RouteDiscovery; 22 bytes on air.
+    }
+
+    @Test
+    fun `radio fix keeps manual and internal GPS positions and rejects phone-supplied or zero positions`() {
+        val manual =
+            Position.Builder()
+                .apply {
+                    latitude_i = 522_297_000
+                    longitude_i = 210_122_000
+                    location_source = Position.LocSource.LOC_MANUAL
+                }
+                .build()
+                .toSurveyRadioFix()
+        assertEquals(SurveyRadioFix(52.2297, 21.0122, timeMillis = 0L, still = true, fixed = true), manual)
+
+        val movingGps =
+            Position.Builder()
+                .apply {
+                    latitude_i = 522_297_000
+                    longitude_i = 210_122_000
+                    location_source = Position.LocSource.LOC_INTERNAL
+                    timestamp = 1_700_000_000
+                    ground_speed = 10
+                }
+                .build()
+                .toSurveyRadioFix()
+        assertEquals(
+            SurveyRadioFix(52.2297, 21.0122, timeMillis = 1_700_000_000_000L, still = false, fixed = false),
+            movingGps,
+        )
+
+        val stillGps =
+            Position.Builder()
+                .apply {
+                    latitude_i = 522_297_000
+                    longitude_i = 210_122_000
+                    location_source = Position.LocSource.LOC_INTERNAL
+                    time = 1_700_000_000
+                    ground_speed = 2
+                }
+                .build()
+                .toSurveyRadioFix()
+        assertTrue(assertNotNull(stillGps).still)
+
+        val phoneEcho =
+            Position.Builder()
+                .apply {
+                    latitude_i = 522_297_000
+                    longitude_i = 210_122_000
+                    location_source = Position.LocSource.LOC_EXTERNAL
+                }
+                .build()
+                .toSurveyRadioFix()
+        assertNull(phoneEcho)
+
+        val unset =
+            Position.Builder()
+                .apply {
+                    latitude_i = 522_297_000
+                    longitude_i = 210_122_000
+                }
+                .build()
+                .toSurveyRadioFix()
+        assertNull(unset)
+
+        val zero =
+            Position.Builder()
+                .apply {
+                    latitude_i = 0
+                    longitude_i = 0
+                    location_source = Position.LocSource.LOC_MANUAL
+                }
+                .build()
+                .toSurveyRadioFix()
+        assertNull(zero)
+    }
+
+    @Test
+    fun `effectiveFix protects remote TCP radios from phone GPS and keeps phone GPS primary on handhelds`() {
+        assertTrue(isRemoteRadioAddress("t192.168.1.5"))
+        assertFalse(isRemoteRadioAddress("xAA:BB:CC:DD:EE:FF"))
+        assertFalse(isRemoteRadioAddress(null))
+
+        val fixedRadio = SurveyRadioFix(52.2, 21.0, timeMillis = 0L, still = true, fixed = true)
+        val freshGps = SurveyRadioFix(52.3, 21.1, timeMillis = now - 3_000L, still = false, fixed = false)
+        val staleMovingGps = SurveyRadioFix(52.3, 21.1, timeMillis = now - 60_000L, still = false, fixed = false)
+        val stalePhone = fix.copy(elapsedRealtimeMs = elapsed - 30_000L)
+
+        // Remote TCP + fixed position: uses radio fix with age 0, ignoring phone GPS.
+        assertEquals(
+            SurveyFix(elapsed, 52.2, 21.0, accuracyM = null),
+            effectiveFix(fix, fixedRadio, radioIsRemote = true, now, elapsed),
+        )
+        // Remote TCP + fresh internal GPS: uses radio fix with real age.
+        assertEquals(
+            SurveyFix(elapsed - 3_000L, 52.3, 21.1, accuracyM = null),
+            effectiveFix(fix, freshGps, radioIsRemote = true, now, elapsed),
+        )
+        // Remote TCP + stale moving GPS: stays unplaced rather than using phone GPS.
+        assertNull(effectiveFix(fix, staleMovingGps, radioIsRemote = true, now, elapsed))
+        // Remote TCP + no own position: falls back to phone GPS (carried WiFi node).
+        assertEquals(fix, effectiveFix(fix, radioFix = null, radioIsRemote = true, now, elapsed))
+
+        // Phone-connected BLE/USB: always uses phone GPS, never falling back to a node's fixed position.
+        assertEquals(fix, effectiveFix(fix, fixedRadio, radioIsRemote = false, now, elapsed))
+        assertNull(effectiveFix(phoneFix = null, fixedRadio, radioIsRemote = false, now, elapsed))
+        assertEquals(stalePhone, effectiveFix(stalePhone, fixedRadio, radioIsRemote = false, now, elapsed))
     }
 }

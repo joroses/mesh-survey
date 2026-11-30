@@ -17,6 +17,8 @@
 package org.meshtastic.feature.survey
 
 import org.meshtastic.core.model.Channel
+import org.meshtastic.core.model.DeviceAddress
+import org.meshtastic.core.model.InterfaceId
 import org.meshtastic.core.model.util.decodeOrNull
 import org.meshtastic.core.model.util.isLora
 import org.meshtastic.core.model.util.rxTimeOrNull
@@ -25,6 +27,7 @@ import org.meshtastic.proto.ChannelSet
 import org.meshtastic.proto.MeshPacket
 import org.meshtastic.proto.MeshPacket.TransportMechanism
 import org.meshtastic.proto.PortNum
+import org.meshtastic.proto.Position
 import org.meshtastic.proto.RouteDiscovery
 import kotlin.math.PI
 import kotlin.math.cos
@@ -57,6 +60,76 @@ private const val CELL_LEVEL = 17
 private const val MAX_MERCATOR_LATITUDE = 85.05112878
 private const val HALF_TURN_DEGREES = 180.0
 private const val QUARTER_TURN_DEGREES = 90.0
+private const val DEGREES_PER_E7 = 1e-7
+private const val STILL_KMPH = 2
+
+/**
+ * A position the connected radio reported for itself, from a fixed position (`LOC_MANUAL`) or its own GPS
+ * (`LOC_INTERNAL`). Positions the phone sent to the radio (`LOC_EXTERNAL`) are excluded so the phone's own fix is never
+ * echoed back stale.
+ */
+data class SurveyRadioFix(
+    val latitude: Double,
+    val longitude: Double,
+    val timeMillis: Long,
+    /** Fixed position (`LOC_MANUAL`), or internal GPS reporting ground speed <= [STILL_KMPH]. */
+    val still: Boolean,
+    val fixed: Boolean,
+) {
+    override fun toString(): String = "SurveyRadioFix(location redacted)"
+}
+
+/** Whether [address] reaches the radio over TCP, where it may be kilometres away from the phone. */
+fun isRemoteRadioAddress(address: String?): Boolean = DeviceAddress.parse(address)?.interfaceId == InterfaceId.TCP
+
+/** Extracts the radio's own position, or null for `0,0`, unset, or phone-supplied (`LOC_EXTERNAL`) positions. */
+fun Position.toSurveyRadioFix(): SurveyRadioFix? {
+    val lat = latitude_i ?: 0
+    val lon = longitude_i ?: 0
+    val fixed = location_source == Position.LocSource.LOC_MANUAL
+    val gps = location_source == Position.LocSource.LOC_INTERNAL
+    if ((lat == 0 && lon == 0) || !(fixed || gps)) return null
+    val seconds = timestamp.takeIf { it > 0 } ?: time
+    return SurveyRadioFix(
+        latitude = lat * DEGREES_PER_E7,
+        longitude = lon * DEGREES_PER_E7,
+        timeMillis = seconds * MILLIS_PER_SECOND,
+        still = fixed || ground_speed?.let { it <= STILL_KMPH } == true,
+        fixed = fixed,
+    )
+}
+
+/**
+ * Picks where to place a reading given the phone's 1 Hz [phoneFix], the radio's own [radioFix], and whether the radio
+ * is reached over TCP ([radioIsRemote]).
+ *
+ * - A remote (TCP) radio with its own position uses only that position, never the phone's. If its GPS is moving and
+ *   stale, the reading stays unplaced rather than using the phone's location.
+ * - A remote (TCP) radio with no position of its own falls back to [phoneFix] (e.g. a WiFi node carried in hand).
+ * - A phone-connected (BLE/USB) radio always uses [phoneFix]; a node's fixed position must never stand in during a GPS
+ *   gap and upload coverage at home.
+ */
+fun effectiveFix(
+    phoneFix: SurveyFix?,
+    radioFix: SurveyRadioFix?,
+    radioIsRemote: Boolean,
+    wallTimeMs: Long,
+    elapsedRealtimeMs: Long,
+): SurveyFix? = if (radioIsRemote && radioFix != null) {
+    radioFix.toUsableSurveyFix(wallTimeMs, elapsedRealtimeMs, SIGSLEUTH_MAX_FIX_AGE_S * MILLIS_PER_SECOND)
+} else {
+    phoneFix
+}
+
+private fun SurveyRadioFix.toUsableSurveyFix(wallTimeMs: Long, elapsedRealtimeMs: Long, maxAgeMs: Long): SurveyFix? {
+    if (fixed) return SurveyFix(elapsedRealtimeMs, latitude, longitude, accuracyM = null)
+    val fresh = timeMillis > 0 && wallTimeMs - timeMillis in 0..maxAgeMs
+    return when {
+        fresh -> SurveyFix(elapsedRealtimeMs - (wallTimeMs - timeMillis), latitude, longitude, accuracyM = null)
+        still -> SurveyFix(elapsedRealtimeMs, latitude, longitude, accuracyM = null)
+        else -> null
+    }
+}
 
 data class SurveyCell(val x: Int, val y: Int) {
     companion object {

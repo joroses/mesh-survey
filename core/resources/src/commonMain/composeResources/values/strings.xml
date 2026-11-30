@@ -2184,7 +2184,7 @@
     <string name="signal_quality">Signal Quality</string>
     <string name="signal_survey">Signal Survey</string>
     <string name="signal_survey_delete_confirm">Delete this session and its readings?</string>
-    <string name="signal_survey_description">Listens only: logs the signal of each packet your radio hears, with your phone's location, and draws it on the map. Uploads follow your Signal Survey settings.</string>
+    <string name="signal_survey_description">Listens only: logs the signal of each packet your radio hears, with your phone's location (or a network radio's own position), and draws it on the map. Uploads follow your Signal Survey settings.</string>
     <string name="signal_survey_export">Export CSV</string>
     <string name="signal_survey_heard_directly">Heard directly here</string>
     <string name="signal_survey_heatmap">Show as heatmap</string>

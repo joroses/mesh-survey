@@ -212,6 +212,9 @@ class SurveyViewModel(
     /** Call once location (and, on Android 13+, notification) permission is granted. */
     fun start() = SurveyService.start(app)
 
+    /** True when the connected remote radio supplies its own position, so phone location permission is not needed. */
+    fun canStartWithoutLocation(): Boolean = recorder.hasRemoteOwnPosition()
+
     /** True when the tile asked for a start that should happen now: it is fresh and nothing records yet. */
     fun takeStartRequest(): Boolean = startRequest.take() && state.value.session == null
 

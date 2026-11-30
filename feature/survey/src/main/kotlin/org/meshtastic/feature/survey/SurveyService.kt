@@ -53,6 +53,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 class SurveyService : Service() {
     private val recorder: SurveyRecorder by inject()
+    private val location: SurveyLocation by inject()
     private val uploader: SurveyUploader by inject()
     private val uploadRuns: SurveyUploadRuns by inject()
     private val settings: SurveySettings by inject()
@@ -74,14 +75,15 @@ class SurveyService : Service() {
             return START_NOT_STICKY
         }
         if (job != null) return START_NOT_STICKY
+        val foregroundType =
+            if (location.status() == SurveyLocationStatus.NO_PERMISSION) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+            } else {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+            }
         @Suppress("TooGenericExceptionCaught") // Android 12+ throws several types when it refuses a foreground start.
         try {
-            ServiceCompat.startForeground(
-                this,
-                NOTIFICATION_ID,
-                notification(recorder.state.value),
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
-            )
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(recorder.state.value), foregroundType)
         } catch (error: Exception) {
             Logger.w { "Signal survey could not start in the foreground: ${error::class.simpleName}" }
             stopSelf()

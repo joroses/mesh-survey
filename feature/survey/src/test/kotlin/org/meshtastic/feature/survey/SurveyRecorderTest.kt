@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.meshtastic.core.common.di.ApplicationCoroutineScope
 import org.meshtastic.core.model.ConnectionState
@@ -134,15 +135,22 @@ class SurveyRecorderTest {
     /** The clock that keeps counting while the phone sleeps; tests move it to fake a sleep. */
     private var elapsedRealtime = 5_000L
 
-    private fun TestScope.recorder(surveyDao: SurveyDao = dao, pingSender: SurveyPingSender = pings): SurveyRecorder {
+    /** The wall clock, which a radio's position times are compared with. */
+    private var wallTime = 1_000_000L
+
+    private fun TestScope.recorder(
+        surveyDao: SurveyDao = dao,
+        pingSender: SurveyPingSender = pings,
+        address: String = "xradio",
+    ): SurveyRecorder {
         radio =
             FakeRadioInterfaceService(backgroundScope).apply {
-                setDeviceAddress("xradio")
+                setDeviceAddress(address)
                 connect()
             }
         val clock =
             object : SurveyClock {
-                override fun wallTimeMs() = clockError?.let { throw it } ?: 1_000_000L
+                override fun wallTimeMs() = clockError?.let { throw it } ?: wallTime
 
                 override fun elapsedRealtimeMs() = elapsedRealtime
             }
@@ -1080,15 +1088,139 @@ class SurveyRecorderTest {
             assertEquals(pingsSent, ping.id)
             assertTrue(ping.refused)
         }
+
+    @Test
+    fun `a remote TCP radio with a fixed position starts without phone GPS and places packets at the radio`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val fixedPosition =
+                Position.Builder()
+                    .apply {
+                        latitude_i = 522_297_000
+                        longitude_i = 210_122_000
+                        location_source = Position.LocSource.LOC_MANUAL
+                    }
+                    .build()
+            nodes.setOurNode(TestDataFactory.createTestNode(num = 1).copy(position = fixedPosition))
+            location.available = false
+            val recorder = recorder(address = "t192.168.1.10")
+
+            assertTrue(recorder.hasRemoteOwnPosition())
+            assertTrue(recorder.start())
+            assertFalse(location.running)
+            assertEquals(52.2297, recorder.state.value.fix?.latitude)
+
+            tap.listener?.invoke(
+                MeshPacket.Builder()
+                    .apply {
+                        from = 42
+                        hop_start = HOP_START
+                        hop_limit = HOP_START
+                        relay_node = 42
+                        id = 9
+                        rx_rssi = -85
+                        transport_mechanism = MeshPacket.TransportMechanism.TRANSPORT_LORA
+                    }
+                    .build(),
+                requireNotNull(radio.activeSession.value),
+            )
+
+            val saved = dao.measurements.single()
+            assertEquals(52.2297, saved.latitude)
+            assertEquals(21.0122, saved.longitude)
+            assertEquals(0L, saved.fixAgeMs)
+            assertNotNull(saved.cellX)
+        }
+
+    @Test
+    fun `the fix shown follows a remote radio's position as time passes`() = runTest(UnconfinedTestDispatcher()) {
+        val node = TestDataFactory.createTestNode(num = 1)
+        val fixedPosition =
+            Position.Builder()
+                .apply {
+                    latitude_i = 522_297_000
+                    longitude_i = 210_122_000
+                    location_source = Position.LocSource.LOC_MANUAL
+                }
+                .build()
+        nodes.setOurNode(node.copy(position = fixedPosition))
+        val recorder = recorder(address = "t192.168.1.10")
+        assertTrue(recorder.start())
+
+        // The screen ages the fix it shows, so a fixed position must be shown as current again and again.
+        elapsedRealtime += 60_000
+        wallTime += 60_000
+        advanceTimeBy(SurveyRecorder.RADIO_FIX_REFRESH)
+        runCurrent()
+        assertEquals(elapsedRealtime, recorder.state.value.fix?.elapsedRealtimeMs)
+
+        // A moving radio's GPS position places readings only while it is fresh, and the fix shown goes with it.
+        val movingPosition =
+            Position.Builder()
+                .apply {
+                    latitude_i = 522_297_000
+                    longitude_i = 210_122_000
+                    location_source = Position.LocSource.LOC_INTERNAL
+                    time = (wallTime / 1_000).toInt()
+                    ground_speed = 30
+                }
+                .build()
+        nodes.setOurNode(node.copy(position = movingPosition))
+        assertEquals(elapsedRealtime, recorder.state.value.fix?.elapsedRealtimeMs)
+        elapsedRealtime += SIGSLEUTH_MAX_FIX_AGE_S * 1_000L + 1_000
+        wallTime += SIGSLEUTH_MAX_FIX_AGE_S * 1_000L + 1_000
+        advanceTimeBy(SurveyRecorder.RADIO_FIX_REFRESH)
+        runCurrent()
+        assertNull(recorder.state.value.fix)
+    }
+
+    @Test
+    fun `a remote TCP radio without its own position or with phone-echoed position still uses phone GPS`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val echoedPosition =
+                Position.Builder()
+                    .apply {
+                        latitude_i = 522_297_000
+                        longitude_i = 210_122_000
+                        location_source = Position.LocSource.LOC_EXTERNAL
+                    }
+                    .build()
+            nodes.setOurNode(TestDataFactory.createTestNode(num = 1).copy(position = echoedPosition))
+            val recorder = recorder(address = "t192.168.1.10")
+
+            assertFalse(recorder.hasRemoteOwnPosition())
+            assertTrue(recorder.start())
+            assertTrue(location.running)
+            location.send(SurveyFix(elapsedRealtime, 41.9, 1.57, 5f))
+
+            tap.listener?.invoke(
+                MeshPacket.Builder()
+                    .apply {
+                        from = 42
+                        hop_start = HOP_START
+                        hop_limit = HOP_START
+                        relay_node = 42
+                        id = 10
+                        rx_rssi = -85
+                        transport_mechanism = MeshPacket.TransportMechanism.TRANSPORT_LORA
+                    }
+                    .build(),
+                requireNotNull(radio.activeSession.value),
+            )
+
+            val saved = dao.measurements.single()
+            assertEquals(41.9, saved.latitude)
+            assertEquals(1.57, saved.longitude)
+        }
 }
 
 private const val HOP_START = 3
 
 private class FakeSurveyLocation : SurveyLocation {
+    var available = true
     var running = false
     private var onFix: ((SurveyFix) -> Unit)? = null
 
-    override fun isAvailable() = true
+    override fun isAvailable() = available
 
     override fun start(onFix: (SurveyFix) -> Unit) {
         running = true

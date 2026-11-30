@@ -314,7 +314,11 @@ fun SurveyScreen(
     val permissions =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
             // Approximate location alone cannot place a measurement; say so rather than do nothing.
-            if (granted[Manifest.permission.ACCESS_FINE_LOCATION] == true) viewModel.start() else viewModel.noLocation()
+            if (granted[Manifest.permission.ACCESS_FINE_LOCATION] == true || viewModel.canStartWithoutLocation()) {
+                viewModel.start()
+            } else {
+                viewModel.noLocation()
+            }
         }
     val requestStart = {
         permissions.launch(

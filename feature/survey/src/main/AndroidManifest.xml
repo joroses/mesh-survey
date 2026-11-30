@@ -22,7 +22,7 @@
         <service
             android:name="org.meshtastic.feature.survey.SurveyService"
             android:exported="false"
-            android:foregroundServiceType="location" />
+            android:foregroundServiceType="location|connectedDevice" />
         <!-- The Quick Settings tile; people add it from the panel's edit screen. -->
         <service
             android:name="org.meshtastic.feature.survey.SurveyTileService"
