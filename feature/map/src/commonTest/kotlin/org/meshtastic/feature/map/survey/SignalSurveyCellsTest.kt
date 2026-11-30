@@ -158,18 +158,20 @@ class SignalSurveyCellsTest {
     }
 
     @Test
-    fun `quality is the snr margin over the session preset`() {
+    fun `quality is the snr margin over the session preset, on SigSleuth's stops`() {
         val limit = ModemPreset.LONG_FAST.snrLimit
 
-        assertEquals(Quality.GOOD, cell(snr = limit + 1f, rssi = -120).quality(ModemPreset.LONG_FAST))
-        assertEquals(Quality.FAIR, cell(snr = limit - 3f, rssi = -60).quality(ModemPreset.LONG_FAST))
-        assertEquals(Quality.BAD, cell(snr = limit - 7f, rssi = -60).quality(ModemPreset.LONG_FAST))
-        assertEquals(Quality.NONE, cell(snr = limit - 10f, rssi = -60).quality(ModemPreset.LONG_FAST))
+        assertEquals(Quality.GOOD, cell(snr = limit + 13f, rssi = -120).quality(ModemPreset.LONG_FAST))
+        assertEquals(Quality.FAIR, cell(snr = limit + 12.9f, rssi = -60).quality(ModemPreset.LONG_FAST))
+        assertEquals(Quality.FAIR, cell(snr = limit + 6f, rssi = -60).quality(ModemPreset.LONG_FAST))
+        assertEquals(Quality.BAD, cell(snr = limit + 5.9f, rssi = -60).quality(ModemPreset.LONG_FAST))
+        assertEquals(Quality.BAD, cell(snr = limit, rssi = -60).quality(ModemPreset.LONG_FAST))
+        assertEquals(Quality.NONE, cell(snr = limit - 0.5f, rssi = -60).quality(ModemPreset.LONG_FAST))
     }
 
     @Test
     fun `the same snr rates differently on a faster preset`() {
-        val snr = ModemPreset.LONG_FAST.snrLimit + 1f
+        val snr = ModemPreset.LONG_FAST.snrLimit + 14f
 
         assertEquals(Quality.GOOD, cell(snr, rssi = -100).quality(ModemPreset.LONG_FAST))
         assertTrue(cell(snr, rssi = -100).quality(ModemPreset.SHORT_FAST) != Quality.GOOD)

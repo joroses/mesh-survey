@@ -17,11 +17,11 @@
 package org.meshtastic.feature.map.survey
 
 import org.meshtastic.core.model.SignalSample
+import org.meshtastic.core.model.snrLimit
 import org.meshtastic.core.ui.component.Quality
 import org.meshtastic.core.ui.component.RSSI_BAD_THRESHOLD
 import org.meshtastic.core.ui.component.RSSI_FAIR_THRESHOLD
 import org.meshtastic.core.ui.component.RSSI_GOOD_THRESHOLD
-import org.meshtastic.core.ui.component.determineSignalQuality
 import org.meshtastic.proto.Config.LoRaConfig.ModemPreset
 import kotlin.math.PI
 import kotlin.math.ceil
@@ -32,6 +32,10 @@ import kotlin.math.pow
 
 internal const val SURVEY_CELL_METERS = 50.0
 private const val MAX_CELL_DOUBLINGS = 8
+
+/** dB above the preset's SNR floor where a reading turns Fair, then Good: SigSleuth's amber and light-green stops. */
+private const val FAIR_MARGIN_DB = 6f
+private const val GOOD_MARGIN_DB = 13f
 private const val METERS_PER_DEGREE = 111_320.0
 private const val DEGREES_PER_HALF_TURN = 180.0
 private const val CELL_CENTER = 0.5
@@ -122,16 +126,22 @@ internal fun surveyCellMeters(zoom: Double, latitude: Double): Double {
 }
 
 /**
- * How good the cell's clearest reading is. SNR against the session's [preset] is the app's own signal rating; RSSI
- * alone stands in only when no reading reported an SNR.
+ * How good the cell's clearest reading is: its SNR's margin over the session's [preset] floor, on SigSleuth's coverage
+ * stops. RSSI alone stands in only when no reading reported an SNR.
  */
 internal fun SurveyCell.quality(preset: ModemPreset?): Quality = SurveyReception(bestSnr, rssi).quality(preset)
 
-/** The same rating for one reception. */
+/**
+ * The same rating for one reception. Anything decoded sits above the floor, so the node list's bands, where that alone
+ * is Good, would paint a whole survey green; these follow the margin instead.
+ */
 internal fun SurveyReception.quality(preset: ModemPreset?): Quality {
-    val measured = snr
+    val margin = snr?.let { it - preset.snrLimit }
     return when {
-        measured != null -> determineSignalQuality(measured, preset, rssi)
+        margin != null && margin >= GOOD_MARGIN_DB -> Quality.GOOD
+        margin != null && margin >= FAIR_MARGIN_DB -> Quality.FAIR
+        margin != null && margin >= 0f -> Quality.BAD
+        margin != null -> Quality.NONE
         rssi > RSSI_GOOD_THRESHOLD -> Quality.GOOD
         rssi > RSSI_FAIR_THRESHOLD -> Quality.FAIR
         rssi > RSSI_BAD_THRESHOLD -> Quality.BAD

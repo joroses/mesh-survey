@@ -126,9 +126,9 @@ class SignalSurveyViewModelTest {
 
     @Test
     fun `each session is rated against its own preset`() = runTest {
-        // -12 dB clears LongFast's floor and falls short of ShortFast's.
-        survey.add(1, reading(30.0, snr = -12f), preset = "LONG_FAST")
-        survey.add(2, reading(31.0, snr = -12f), preset = "SHORT_FAST")
+        // -3 dB is 14.5 dB over LongFast's floor and only 4.5 dB over ShortFast's.
+        survey.add(1, reading(30.0, snr = -3f), preset = "LONG_FAST")
+        survey.add(2, reading(31.0, snr = -3f), preset = "SHORT_FAST")
         visibility.sessionIds.value = setOf(1, 2)
 
         viewModel().cells.test {
@@ -203,8 +203,8 @@ class SignalSurveyViewModelTest {
         survey.add(
             1,
             reading(30.0, snr = 5f).copy(fromNum = 1),
-            // A few dB under LongFast's floor rates Fair.
-            reading(30.0, snr = ModemPreset.LONG_FAST.snrLimit - 3f).copy(fromNum = 2),
+            // 8 dB over LongFast's floor rates Fair.
+            reading(30.0, snr = ModemPreset.LONG_FAST.snrLimit + 8f).copy(fromNum = 2),
             reading(30.0, snr = 5f).copy(fromNum = 3),
             relayed,
         )

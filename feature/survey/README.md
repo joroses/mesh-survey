@@ -124,6 +124,7 @@ Keep these edits small; a rebase onto upstream has to carry them.
 | `feature/settings/.../radio/RadioConfig.kt` | the Settings entry, behind `showSignalSurvey` |
 | `feature/settings/src/androidMain/.../SettingsScreen.kt` | `showSignalSurvey = true` |
 | `feature/map/.../survey/SignalSurveySection.kt`, `SignalSurveyViewModel.kt` (and their tests) | Export all (one CSV of every session) and Show all / Hide all buttons above the sessions in the Map layers sheet |
+| `feature/map/.../survey/SignalSurveyCells.kt` (and its tests) | survey squares rated by their SNR margin over the session's floor on SigSleuth's stops (Good from 13 dB, Fair from 6, Bad from 0), not the node list's bands, where anything decoded is Good |
 | `.github/workflows/reusable-check.yml` | the module's tests and coverage in the `shard-app` test shard |
 | `core/resources/.../values/strings.xml`, `values-ru/strings.xml`, `.skills/compose-ui/strings-index.txt` | `signal_survey` (the entry's title), `signal_survey_description` (notes that uploads follow Signal Survey settings), and `signal_survey_export_all`, `signal_survey_show_all`, `signal_survey_hide_all` (English only) |
 
