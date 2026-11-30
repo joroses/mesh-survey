@@ -108,7 +108,8 @@ Keep these edits small; a rebase onto upstream has to carry them.
 | `build-logic/convention/src/main/kotlin/RootConventionPlugin.kt` | the module in `ALL_MODULES_FULL` and `ANDROID_ONLY_MODULES` |
 | `androidApp/build.gradle.kts` | `implementation(projects.feature.survey)` |
 | `androidApp/.../di/AppKoinModule.kt` | `FeatureSurveyModule::class` |
-| `androidApp/.../ui/Main.kt` | `surveyGraph(backStack)` |
+| `androidApp/.../ui/Main.kt` | `platformEntries = { backStack -> surveyGraph(backStack) }` |
+| `appShell/.../MeshtasticMainScreen.kt` | the `platformEntries` parameter: the shared graph builds every host, and this Android-only module can't go in it |
 | `core/navigation/.../Routes.kt`, `NavigationConfig.kt` | `SurveyRoute` (the screen and its settings) and its serializer |
 | `core/navigation/.../DeepLinkRouter.kt`, `DeepLinkRouterTest.kt` | `settings/survey` opens `SurveyRoute.Survey` |
 | `core/repository/.../SurveyPacketTap.kt` | new: the hook's interface and its shared instance |
@@ -137,7 +138,7 @@ The fork's own name and identity, kept out of the Meshtastic trademark (see `CON
 | `feature/settings/.../SettingsScreen.kt`, `DesktopSettingsScreen.kt` | upstream Help & Documentation entry hidden from Settings |
 | `androidApp/src/main/res/drawable-anydpi/ic_launcher_*.xml`, `ic_splash.xml` | placeholder signal icon on blue |
 | `core/resources/src/androidMain/res/drawable/meshtastic_ic_notification.xml`, `core/resources/.../drawable/ic_meshtastic.xml`, `feature/widget/.../drawable/widget_app_icon.xml` | the same placeholder icon (notification, top bar, widget) |
-| `core/service/.../MeshNotificationManagerImpl.kt`, `feature/widget/.../LocalStatsWidget.kt` | the app's label in place of `meshtastic_app_name` |
+| `core/service/.../MeshNotificationManagerImpl.kt`, `feature/widget/.../LocalStatsWidget.kt` (and `LocalStatsWidgetContentTest.kt`) | the app's label in place of `meshtastic_app_name` |
 | `feature/settings/.../AboutScreen.kt` | `GITHUB_REPO_URL` points at this fork; `copyright_notice` stays |
 
 Everything else, including the service's and the tile's manifest entries and all other strings (English only, prefix `survey_`), is in this module, so upstream's frequent `strings.xml` and manifest changes never conflict.
