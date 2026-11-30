@@ -868,7 +868,7 @@
     <string name="live_update_mesh_status_summary">Připojení, počet uzlů online, nepřečtené zprávy a baterie rádia</string>
     <string name="live_update_no_nodes">Žádné uzly ke sledování</string>
     <string name="live_update_off_summary">Zobrazit mesh síť nebo jeden uzel ve stavovém řádku a panelu oznámení</string>
-    <string name="live_update_promotion_off">Živé aktualizace Meshtasticj sou vypnuté v nastavení systému</string>
+    <string name="live_update_promotion_off">Živé aktualizace Mesh Survey jsou vypnuté v nastavení systému</string>
     <string name="live_update_search_nodes">Vyhledat uzly</string>
     <string name="live_update_signal">SNR %1$s, RSSI %2$s</string>
     <string name="live_update_start">Spustit</string>

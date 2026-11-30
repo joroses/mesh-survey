@@ -1060,7 +1060,7 @@
     <string name="live_update_no_nodes">Нет нод для отслеживания</string>
     <string name="live_update_nodes_online">%1$d из %2$d нод онлайн</string>
     <string name="live_update_off_summary">Показать сеть или одну ноду в строке состояния и шторке уведомлений</string>
-    <string name="live_update_promotion_off">Живые обновления отключены для Meshtastic в системных настройках</string>
+    <string name="live_update_promotion_off">Живые обновления отключены для Mesh Survey в системных настройках</string>
     <string name="live_update_search_nodes">Поиск нод</string>
     <string name="live_update_signal">SNR %1$s, RSSI %2$s</string>
     <string name="live_update_start">Запуск</string>
