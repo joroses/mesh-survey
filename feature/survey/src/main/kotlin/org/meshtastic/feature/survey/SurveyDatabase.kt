@@ -67,7 +67,10 @@ data class SurveySession(
     @ColumnInfo(name = "uploaded_seq") val uploadedSeq: Long = 0,
     @ColumnInfo(name = "last_upload_at") val lastUploadAt: Long? = null,
     @ColumnInfo(name = "last_upload_error") val lastUploadError: String? = null,
-    /** Uploaded measurements SigSleuth kept, counting those it already had. */
+    /**
+     * Uploaded measurements SigSleuth could use: those it saved or already had, and those it left out as the session
+     * already had enough where they were heard.
+     */
     @ColumnInfo(name = "server_kept", defaultValue = "0") val serverKept: Long = 0,
     /** Uploaded measurements SigSleuth could not use; [serverSkipReasons] says why. */
     @ColumnInfo(name = "server_skipped", defaultValue = "0") val serverSkipped: Long = 0,

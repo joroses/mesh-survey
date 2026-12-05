@@ -308,8 +308,8 @@
     <string name="survey_no_sessions_hint">Each recording appears here, ready to upload or export.</string>
     <string name="survey_uploaded_of">Uploaded %1$d of %2$d</string>
     <string name="survey_uploaded_all">Uploaded</string>
-    <string name="survey_server_kept">SigSleuth kept %1$d and skipped %2$d</string>
-    <string name="survey_server_kept_all">SigSleuth kept %1$d</string>
+    <string name="survey_server_kept">SigSleuth: %1$d measurements, %2$d unusable</string>
+    <string name="survey_server_kept_all">SigSleuth: %1$d measurements</string>
     <string name="survey_export">Export CSV</string>
     <!-- The menu on a session card holding Export CSV and Delete. -->
     <string name="survey_session_actions">Session actions</string>
@@ -320,7 +320,7 @@
     <string name="survey_delete_text">%1$d of its %2$d packets are uploaded. The rest are lost unless you export them first.</string>
     <string name="survey_delete_text_uploaded">All %1$d packets are uploaded. Export them first if you want a copy.</string>
     <!-- SigSleuth answered for rows it skipped (no position, old fix) without storing them. -->
-    <string name="survey_delete_text_kept">SigSleuth kept %1$d of its %2$d packets. The rest are only on this phone and are lost unless you export them first.</string>
+    <string name="survey_delete_text_kept">SigSleuth could use %1$d of its %2$d packets. The rest are only on this phone and are lost unless you export them first.</string>
     <string name="survey_delete_text_empty">It has no packets.</string>
     <string name="survey_deleted">Session deleted.</string>
     <string name="survey_delete_failed">Could not delete the session.</string>

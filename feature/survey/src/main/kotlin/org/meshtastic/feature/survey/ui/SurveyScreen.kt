@@ -3229,7 +3229,10 @@ private fun UploadProgress(summary: SurveySessionSummary, uploadsOn: Boolean) {
     }
 }
 
-/** How many packets SigSleuth kept and skipped; the reasons stay out, as a list of them crowded the card. */
+/**
+ * How many packets SigSleuth could use, those over its cap per cell included, and how many it could not; the reasons
+ * stay out, as a list of them crowded the card.
+ */
 @Composable
 @ReadOnlyComposable
 private fun serverText(session: SurveySession): String? {
@@ -3253,7 +3256,7 @@ private fun DeleteDialog(summary: SurveySessionSummary, onConfirm: () -> Unit, o
                 when {
                     count == 0 -> stringResource(R.string.survey_delete_text_empty)
 
-                    // An uploaded row SigSleuth skipped was never stored, so it is not safe to delete.
+                    // An uploaded row SigSleuth could not use was never stored, so it is not safe to delete.
                     summary.session.serverSkipped > 0 -> stringResource(R.string.survey_delete_text_kept, kept, count)
 
                     summary.uploadedCount >= count -> stringResource(R.string.survey_delete_text_uploaded, count)

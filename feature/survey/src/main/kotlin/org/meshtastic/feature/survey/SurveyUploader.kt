@@ -242,9 +242,11 @@ class SurveyUploader(
                 return false
             }
             // Counted only when the phone records the batch, so a batch sent again is not counted twice.
-            kept += response.saved + response.alreadySaved
-            skipped += response.skipped.values.sum()
-            response.skipped.forEach { (reason, count) ->
+            // An older server counts the cell cap among its skip reasons; it is no fault of the packets.
+            val unusable = response.skipped - CELL_CAP
+            kept += response.saved + response.alreadySaved + response.capped + (response.skipped[CELL_CAP] ?: 0)
+            skipped += unusable.values.sum()
+            unusable.forEach { (reason, count) ->
                 skipReasons[reason] = skipReasons.getOrElse(reason) { 0 } + count
             }
             val heard = serverAnswers(rows, response)
@@ -332,6 +334,9 @@ class SurveyUploader(
          * internet, or a wrong server name.
          */
         const val NO_CONNECTION = "No connection"
+
+        /** The skip reason an older server gives for [UploadResponse.capped]. */
+        const val CELL_CAP = "cell_cap"
         val REQUEST_TIMEOUT = 20.seconds
 
         /** A session's saved skip reasons; an unreadable value counts as none. */
@@ -481,15 +486,16 @@ internal data class UploadMeasurement(
 
 /**
  * SigSleuth's answer: [lastSeq] is the batch's highest seq, saved or not, null without measurements; [skipped] counts
- * unusable rows by reason. [heard] has the node each usable row heard, or possible relays when unknown, and [nodes] the
- * names of those named; older servers send neither. [quietSaved] counts new quiet squares; null from a server that
- * ignores them.
+ * unusable rows by reason, and [capped] usable ones not saved, as the session already had enough where they were heard.
+ * [heard] has the node each usable row heard, or possible relays when unknown, and [nodes] the names of those named;
+ * older servers send neither. [quietSaved] counts new quiet squares; null from a server that ignores them.
  */
 @Serializable
 internal data class UploadResponse(
     val saved: Long = 0,
     @SerialName("already_saved") val alreadySaved: Long = 0,
     val skipped: Map<String, Long> = emptyMap(),
+    val capped: Long = 0,
     @SerialName("last_seq") val lastSeq: Long? = null,
     val heard: List<UploadHeard> = emptyList(),
     val nodes: List<UploadNode> = emptyList(),

@@ -102,6 +102,9 @@ class SurveyUploaderTest {
     /** Rows the server skips in every batch, by reason. */
     private var skipPerBatch = emptyMap<String, Int>()
 
+    /** Rows each batch's reply leaves out over the cell cap. */
+    private var cappedPerBatch = 0
+
     /** Runs as each batch arrives, before the server answers. */
     private var onBatch: () -> Unit = {}
 
@@ -151,8 +154,8 @@ class SurveyUploaderTest {
             val lastSeq = rows.last().jsonObject.getValue("seq").jsonPrimitive.long
             val skipped = skipPerBatch.entries.joinToString { (reason, count) -> "\"$reason\": $count" }
             respond(
-                """{"saved": ${rows.size - skipPerBatch.values.sum()}, "already_saved": 0, """ +
-                    """"skipped": {$skipped}, "last_seq": $lastSeq$replyFields}""",
+                """{"saved": ${rows.size - skipPerBatch.values.sum() - cappedPerBatch}, "already_saved": 0, """ +
+                    """"skipped": {$skipped}, "capped": $cappedPerBatch, "last_seq": $lastSeq$replyFields}""",
                 headers = headersOf(HttpHeaders.ContentType, "application/json"),
             )
         }
@@ -494,6 +497,20 @@ class SurveyUploaderTest {
             mapOf("no_position" to 4L, "too_old" to 2L),
             SurveyUploader.decodeSkipReasons(session.serverSkipReasons),
         )
+    }
+
+    @Test
+    fun `rows over the cell cap count as usable, also from an older server that calls them skipped`() = runTest {
+        record("a", 10)
+        cappedPerBatch = 2
+        skipPerBatch = mapOf("no_position" to 1, SurveyUploader.CELL_CAP to 3)
+
+        uploader().upload()
+
+        val session = dao.sessions.single()
+        assertEquals(9L, session.serverKept)
+        assertEquals(1L, session.serverSkipped)
+        assertEquals(mapOf("no_position" to 1L), SurveyUploader.decodeSkipReasons(session.serverSkipReasons))
     }
 
     @Test
